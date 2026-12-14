@@ -28,7 +28,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.macmovilcare.model.LoginUiState
-import com.example.macmovilcare.model.RolUsuario
 import com.example.macmovilcare.ui.theme.AzulVariante
 import com.example.macmovilcare.ui.theme.GrisBorde
 import com.example.macmovilcare.ui.theme.GrisFondo
@@ -42,53 +41,10 @@ fun LoginScreen(
     state: LoginUiState,
     onCorreoChange: (String) -> Unit,
     onClaveChange: (String) -> Unit,
-    onLoginExitoso: (rolDetectado: RolUsuario, nombreUsuario: String) -> Unit
+    onValidarLogin: () -> Unit
 ) {
     var claveVisible by remember { mutableStateOf(false) }
-    var errorValidacion by remember { mutableStateOf<String?>(null) }
-
-    fun validarYEntrar() {
-        val correoLimpio = state.correo.trim().lowercase()
-        val claveLimpia = state.clave.trim()
-
-        if (!correoLimpio.contains("@") || correoLimpio.substringBefore("@").isBlank()) {
-            errorValidacion = "Ingresa un nombre válido antes del @"
-            return
-        }
-
-        val nombreBruto = correoLimpio.substringBefore("@")
-        val nombreCapitalizado = nombreBruto.replaceFirstChar { it.uppercase() }
-
-        when {
-            correoLimpio.endsWith("@cliente.com") -> {
-                if (claveLimpia == "cliente123") {
-                    errorValidacion = null
-                    onLoginExitoso(RolUsuario.CLIENTE, nombreCapitalizado)
-                } else {
-                    errorValidacion = "Contraseña incorrecta para perfil Cliente"
-                }
-            }
-            correoLimpio.endsWith("@tecnico.com") -> {
-                if (claveLimpia == "tecnico123") {
-                    errorValidacion = null
-                    onLoginExitoso(RolUsuario.TECNICO, nombreCapitalizado)
-                } else {
-                    errorValidacion = "Contraseña incorrecta para perfil Técnico"
-                }
-            }
-            correoLimpio.endsWith("@admin.com") -> {
-                if (claveLimpia == "admin123") {
-                    errorValidacion = null
-                    onLoginExitoso(RolUsuario.ADMINISTRADOR, nombreCapitalizado)
-                } else {
-                    errorValidacion = "Contraseña incorrecta para perfil Admin"
-                }
-            }
-            else -> {
-                errorValidacion = "El correo debe terminar en @cliente.com, @tecnico.com o @admin.com"
-            }
-        }
-    }
+    val mensajeError = state.errores.correo ?: state.errores.clave
 
     Box(
         modifier = Modifier
@@ -175,10 +131,7 @@ fun LoginScreen(
 
                     OutlinedTextField(
                         value = state.correo,
-                        onValueChange = {
-                            errorValidacion = null
-                            onCorreoChange(it)
-                        },
+                        onValueChange = onCorreoChange,
                         label = { Text("Correo electrónico", fontSize = 13.sp) },
                         placeholder = {
                             Text(
@@ -187,6 +140,7 @@ fun LoginScreen(
                                 color = TextoSecundario.copy(alpha = 0.6f)
                             )
                         },
+                        isError = state.errores.correo != null,
                         textStyle = TextStyle(fontSize = 14.sp, color = TextoOscuro),
                         leadingIcon = {
                             Icon(
@@ -214,11 +168,9 @@ fun LoginScreen(
 
                     OutlinedTextField(
                         value = state.clave,
-                        onValueChange = {
-                            errorValidacion = null
-                            onClaveChange(it)
-                        },
+                        onValueChange = onClaveChange,
                         label = { Text("Contraseña", fontSize = 13.sp) },
+                        isError = state.errores.clave != null,
                         textStyle = TextStyle(fontSize = 14.sp, color = TextoOscuro),
                         leadingIcon = {
                             Icon(
@@ -253,7 +205,7 @@ fun LoginScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    errorValidacion?.let { mensajeError ->
+                    mensajeError?.let { errorTexto ->
                         Spacer(modifier = Modifier.height(12.dp))
                         Surface(
                             shape = RoundedCornerShape(10.dp),
@@ -262,7 +214,7 @@ fun LoginScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = mensajeError,
+                                text = errorTexto,
                                 color = MaterialTheme.colorScheme.error,
                                 fontSize = 12.sp,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
@@ -273,7 +225,7 @@ fun LoginScreen(
                     Spacer(modifier = Modifier.height(24.dp))
 
                     Button(
-                        onClick = { validarYEntrar() },
+                        onClick = onValidarLogin,
                         enabled = !state.cargando,
                         shape = RoundedCornerShape(14.dp),
                         contentPadding = PaddingValues(0.dp),

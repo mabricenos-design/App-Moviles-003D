@@ -17,6 +17,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import com.example.macmovilcare.model.EstadoOrden
+import com.example.macmovilcare.model.IdiomaApp
 import com.example.macmovilcare.model.OrdenTrabajo
 import com.example.macmovilcare.model.RolUsuario
 import com.example.macmovilcare.ui.components.CampoTextoCustom
@@ -60,6 +62,10 @@ fun DetalleOrdenScreen(
     onVolver: () -> Unit
 ) {
     val context = LocalContext.current
+    val colors = LocalAppColors.current
+    val config = LocalAppConfig.current
+    val strings = LocalAppStrings.current
+    val pesoNormal = if (config.textoNegrita) FontWeight.Bold else FontWeight.Normal
 
     var respuestaTecnica by remember { mutableStateOf("") }
     var montoTexto by remember { mutableStateOf("") }
@@ -123,18 +129,22 @@ fun DetalleOrdenScreen(
         containerColor = GrisFondo,
         topBar = {
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF122326)),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.topBarInicio),
                 title = {
                     Text(
-                        text = if (orden != null) "Orden #${orden.id}" else "Detalle de la Orden",
+                        text = if (orden != null) "${strings.ordenLabel} #${orden.id}" else strings.detalleOrdenDefault,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = colors.topBarTexto
                     )
                 },
                 navigationIcon = {
                     IconButton(onClick = onVolver) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver", tint = Color.White)
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = strings.volver,
+                            tint = colors.topBarTexto
+                        )
                     }
                 }
             )
@@ -162,7 +172,7 @@ fun DetalleOrdenScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, GrisBorde),
+                    border = BorderStroke(if (config.altoContraste) 1.5.dp else 1.dp, GrisBorde),
                     colors = CardDefaults.cardColors(containerColor = GrisSuperficie)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
@@ -171,19 +181,21 @@ fun DetalleOrdenScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Equipo #${orden.equipoId}",
+                                    text = "${strings.equipoLabel} #${orden.equipoId}",
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = TextoOscuro
                                 )
                                 Text(
-                                    text = "Ingreso: ${orden.fechaIngreso}",
+                                    text = "${strings.ingresoLabel} ${orden.fechaIngreso}",
                                     fontSize = 12.sp,
+                                    fontWeight = pesoNormal,
                                     color = TextoSecundario
                                 )
                             }
+                            Spacer(modifier = Modifier.width(8.dp))
                             EstadoBadge(estado = orden.estado)
                         }
 
@@ -192,22 +204,29 @@ fun DetalleOrdenScreen(
                         Spacer(modifier = Modifier.height(10.dp))
 
                         Text(
-                            text = "Diagnóstico y Comentarios",
+                            text = strings.diagnosticoYComentarios,
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Bold,
                             color = TextoSecundario
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = orden.diagnostico ?: "Pendiente de revisión técnica.",
+                            text = orden.diagnostico ?: strings.pendienteRevisionTecnica,
                             fontSize = 14.sp,
+                            fontWeight = pesoNormal,
                             color = TextoOscuro
                         )
                     }
                 }
 
-                // TARJETA QR EN TIEMPO REAL PARA EL CLIENTE (Tras aprobar la solicitud/cotización)
-                if (urlQrRetiro != null && (orden.estado == EstadoOrden.APROBADO || orden.estado == EstadoOrden.LISTO_PARA_ENTREGA || orden.estado == EstadoOrden.ENTREGADO)) {
+                // TARJETA QR EN TIEMPO REAL PARA EL CLIENTE
+                if (urlQrRetiro != null && (
+                            orden.estado == EstadoOrden.APROBADO ||
+                                    orden.estado == EstadoOrden.EN_REPARACION ||
+                                    orden.estado == EstadoOrden.LISTO_PARA_ENTREGA ||
+                                    orden.estado == EstadoOrden.ENTREGADO
+                            )
+                ) {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
@@ -224,15 +243,15 @@ fun DetalleOrdenScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.QrCode2,
                                     contentDescription = null,
-                                    tint = Color(0xFF7CE8E2),
+                                    tint = colors.acentoBrillante,
                                     modifier = Modifier.size(22.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Pase Digital QR de Retiro",
+                                    text = strings.paseDigitalQrTitulo,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF7CE8E2)
+                                    color = colors.acentoBrillante
                                 )
                             }
 
@@ -240,11 +259,12 @@ fun DetalleOrdenScreen(
 
                             Text(
                                 text = if (orden.estado == EstadoOrden.ENTREGADO) {
-                                    "Equipo retirado y validado exitosamente por el técnico."
+                                    strings.qrRetiradoExito
                                 } else {
-                                    "Presenta este código QR en el taller para que el técnico autorice el retiro de tu equipo."
+                                    strings.qrPresentarEnTaller
                                 },
                                 fontSize = 12.sp,
+                                fontWeight = pesoNormal,
                                 color = TextoSecundario,
                                 textAlign = TextAlign.Center
                             )
@@ -254,11 +274,12 @@ fun DetalleOrdenScreen(
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = Color.White,
+                                border = BorderStroke(1.dp, GrisBorde),
                                 modifier = Modifier.size(200.dp)
                             ) {
                                 AsyncImage(
                                     model = urlQrRetiro,
-                                    contentDescription = "Código QR de Retiro Orden #${orden.id}",
+                                    contentDescription = "QR #${orden.id}",
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -269,9 +290,9 @@ fun DetalleOrdenScreen(
                             Spacer(modifier = Modifier.height(10.dp))
 
                             Text(
-                                text = "ORDEN #${orden.id} · SINCRONIZADO EN NUBE",
+                                text = "${strings.ordenLabel.uppercase()} #${orden.id} · ${strings.qrSincronizadoNube}",
                                 fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                                 color = AzulVariante
                             )
                         }
@@ -283,7 +304,7 @@ fun DetalleOrdenScreen(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, AzulVariante.copy(alpha = 0.55f)),
+                        border = BorderStroke(1.dp, AzulVariante.copy(alpha = 0.65f)),
                         colors = CardDefaults.cardColors(containerColor = GrisSuperficie)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
@@ -291,15 +312,16 @@ fun DetalleOrdenScreen(
                                 Icon(Icons.Rounded.Build, contentDescription = null, tint = AzulVariante, modifier = Modifier.size(19.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    "Elaborar Cotización y Diagnóstico",
+                                    strings.elaborarCotizacionTitulo,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = TextoOscuro
                                 )
                             }
                             Text(
-                                "Completa el informe técnico, presupuesto y evidencia fotográfica.",
+                                strings.elaborarCotizacionSubtitulo,
                                 fontSize = 12.sp,
+                                fontWeight = pesoNormal,
                                 color = TextoSecundario
                             )
 
@@ -311,7 +333,7 @@ fun DetalleOrdenScreen(
                                     respuestaTecnica = it
                                     errorGeneral = null
                                 },
-                                label = "Diagnóstico técnico de la falla",
+                                label = strings.labelDiagnosticoTecnico,
                                 singleLine = false,
                                 minLines = 2
                             )
@@ -324,8 +346,8 @@ fun DetalleOrdenScreen(
                                     montoTexto = it
                                     errorGeneral = null
                                 },
-                                label = { Text("Monto de la Cotización ($ CLP)", fontSize = 13.sp) },
-                                textStyle = TextStyle(fontSize = 14.sp, color = TextoOscuro),
+                                label = { Text(strings.labelMontoCotizacion, fontSize = 13.sp) },
+                                textStyle = TextStyle(fontSize = 14.sp, color = TextoOscuro, fontWeight = pesoNormal),
                                 placeholder = { Text("Ej: 89000", fontSize = 13.sp) },
                                 leadingIcon = { Icon(Icons.Rounded.AttachMoney, contentDescription = null, tint = AzulVariante, modifier = Modifier.size(20.dp)) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -335,8 +357,8 @@ fun DetalleOrdenScreen(
                                     unfocusedBorderColor = GrisBorde,
                                     focusedLabelColor = AzulVariante,
                                     unfocusedLabelColor = TextoSecundario,
-                                    focusedContainerColor = Color(0xFF151F22),
-                                    unfocusedContainerColor = Color(0xFF151F22)
+                                    focusedContainerColor = colors.inputFondo,
+                                    unfocusedContainerColor = colors.inputFondo
                                 ),
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -350,10 +372,10 @@ fun DetalleOrdenScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = "Dólar hoy: $${valorDolar.toInt()} CLP  ·  Equivalente: US$ ${String.format(Locale.US, "%.2f", enDolaresPreview)}",
+                                    text = "${strings.dolarHoy} $${valorDolar.toInt()} CLP  ·  ${strings.equivalenteUsd} US$ ${String.format(Locale.US, "%.2f", enDolaresPreview)}",
                                     fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = Color(0xFF7CE8E2),
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.acentoBrillante,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                                 )
                             }
@@ -366,7 +388,7 @@ fun DetalleOrdenScreen(
                                     detalleCotizacionTexto = it
                                     errorGeneral = null
                                 },
-                                label = "Detalle de repuestos y servicios",
+                                label = strings.labelDetalleRepuestos,
                                 singleLine = false,
                                 minLines = 2
                             )
@@ -374,9 +396,9 @@ fun DetalleOrdenScreen(
                             Spacer(modifier = Modifier.height(12.dp))
 
                             Text(
-                                "Evidencia Fotográfica",
+                                strings.evidenciaFotografica,
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                                 color = TextoSecundario
                             )
                             Spacer(modifier = Modifier.height(6.dp))
@@ -389,28 +411,28 @@ fun DetalleOrdenScreen(
                                     onClick = { abrirCamaraConPermiso() },
                                     shape = RoundedCornerShape(10.dp),
                                     border = BorderStroke(1.dp, GrisBorde),
-                                    colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFF151F22)),
+                                    colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.inputFondo),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(40.dp)
+                                        .defaultMinSize(minHeight = 40.dp)
                                 ) {
                                     Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp), tint = TextoOscuro)
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Cámara", fontSize = 13.sp, color = TextoOscuro)
+                                    Text(strings.btnCamara, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextoOscuro)
                                 }
 
                                 OutlinedButton(
                                     onClick = { galleryLauncher.launch("image/*") },
                                     shape = RoundedCornerShape(10.dp),
                                     border = BorderStroke(1.dp, GrisBorde),
-                                    colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFF151F22)),
+                                    colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.inputFondo),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(40.dp)
+                                        .defaultMinSize(minHeight = 40.dp)
                                 ) {
                                     Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp), tint = TextoOscuro)
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Galería", fontSize = 13.sp, color = TextoOscuro)
+                                    Text(strings.btnGaleria, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextoOscuro)
                                 }
                             }
 
@@ -418,7 +440,7 @@ fun DetalleOrdenScreen(
                                 Spacer(modifier = Modifier.height(10.dp))
                                 Image(
                                     bitmap = bmp.asImageBitmap(),
-                                    contentDescription = "Foto capturada",
+                                    contentDescription = strings.evidenciaFotografica,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(170.dp)
@@ -431,7 +453,7 @@ fun DetalleOrdenScreen(
                             fotoUri?.let { uri ->
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Archivo adjunto: ${uri.lastPathSegment}",
+                                    text = "${strings.archivoAdjunto} ${uri.lastPathSegment}",
                                     fontSize = 12.sp,
                                     color = AzulVariante
                                 )
@@ -439,7 +461,7 @@ fun DetalleOrdenScreen(
 
                             errorGeneral?.let {
                                 Spacer(modifier = Modifier.height(6.dp))
-                                Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                                Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
 
                             Spacer(modifier = Modifier.height(16.dp))
@@ -454,7 +476,7 @@ fun DetalleOrdenScreen(
                                     val montoNum = montoLimpio.toDoubleOrNull()
 
                                     if (respuestaTecnica.isBlank() || detalleCotizacionTexto.isBlank() || montoNum == null || montoNum <= 0) {
-                                        errorGeneral = "Completa el diagnóstico, detalle y un monto válido."
+                                        errorGeneral = strings.errorCamposCotizacion
                                     } else {
                                         val fotoReferencia = when {
                                             fotoBitmap != null -> "camara_captura_${System.currentTimeMillis()}.jpg"
@@ -469,7 +491,7 @@ fun DetalleOrdenScreen(
                                             detalleCotizacionTexto,
                                             fotoReferencia
                                         )
-                                        mensajeExitoTecnico = "Cotización enviada al cliente."
+                                        mensajeExitoTecnico = strings.exitoCotizacionEnviada
                                     }
                                 },
                                 shape = RoundedCornerShape(12.dp),
@@ -477,20 +499,20 @@ fun DetalleOrdenScreen(
                                 colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(46.dp)
+                                    .defaultMinSize(minHeight = 46.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(
                                         brush = Brush.horizontalGradient(
-                                            colors = listOf(Color(0xFF2FA39E), Color(0xFF176664))
+                                            colors = listOf(colors.azulVariante, colors.topBarFin)
                                         )
                                     )
                             ) {
-                                Text("Enviar Cotización al Cliente", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                                Text(strings.btnEnviarCotizacion, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
                             }
 
                             mensajeExitoTecnico?.let {
                                 Spacer(modifier = Modifier.height(6.dp))
-                                Text(it, color = Color(0xFF7CE8E2), fontSize = 12.sp)
+                                Text(it, color = colors.acentoBrillante, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -504,15 +526,15 @@ fun DetalleOrdenScreen(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, GrisBorde),
+                        border = BorderStroke(if (config.altoContraste) 1.5.dp else 1.dp, GrisBorde),
                         colors = CardDefaults.cardColors(containerColor = GrisSuperficie)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.ReceiptLong, contentDescription = null, tint = AzulVariante, modifier = Modifier.size(19.dp))
+                                Icon(Icons.AutoMirrored.Rounded.ReceiptLong, contentDescription = null, tint = AzulVariante, modifier = Modifier.size(19.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    "Presupuesto de Reparación",
+                                    strings.presupuestoReparacionTitulo,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = TextoOscuro
@@ -525,11 +547,12 @@ fun DetalleOrdenScreen(
                                 text = "$$montoFormateado CLP",
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF7CE8E2)
+                                color = colors.acentoBrillante
                             )
                             Text(
-                                text = "Referencia USD: US$ ${String.format(Locale.US, "%.2f", montoEnUsd)} (Dólar: $${valorDolar.toInt()} CLP)",
+                                text = "${strings.referenciaUsd} US$ ${String.format(Locale.US, "%.2f", montoEnUsd)} (${strings.dolarHoy} $${valorDolar.toInt()} CLP)",
                                 fontSize = 12.sp,
+                                fontWeight = pesoNormal,
                                 color = TextoSecundario
                             )
 
@@ -537,14 +560,15 @@ fun DetalleOrdenScreen(
                             Text(
                                 text = cotizacion.detalleServicios,
                                 fontSize = 14.sp,
+                                fontWeight = pesoNormal,
                                 color = TextoOscuro
                             )
 
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "Autorización: ${cotizacion.estadoAutorizacion}",
+                                text = "${strings.autorizacionLabel} ${cotizacion.estadoAutorizacion}",
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                                 color = TextoSecundario
                             )
 
@@ -559,29 +583,30 @@ fun DetalleOrdenScreen(
                                         shape = RoundedCornerShape(10.dp),
                                         colors = ButtonDefaults.buttonColors(containerColor = AzulVariante),
                                         modifier = Modifier
-                                            .weight(1f)
-                                            .height(42.dp)
+                                            .weight(1.2f)
+                                            .defaultMinSize(minHeight = 42.dp)
                                     ) {
                                         Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Aprobar y Generar QR", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(strings.btnAprobarYGenerarQr, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                     }
                                     OutlinedButton(
                                         onClick = onRechazarCotizacion,
                                         shape = RoundedCornerShape(10.dp),
                                         border = BorderStroke(1.dp, GrisBorde),
                                         modifier = Modifier
-                                            .weight(1f)
-                                            .height(42.dp)
+                                            .weight(0.8f)
+                                            .defaultMinSize(minHeight = 42.dp)
                                     ) {
-                                        Text("Rechazar", fontSize = 13.sp, color = TextoOscuro)
+                                        Text(strings.btnRechazar, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextoOscuro)
                                     }
                                 }
                             } else if (rolUsuario != RolUsuario.CLIENTE) {
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Solo el cliente puede autorizar o rechazar este presupuesto.",
+                                    text = strings.soloClientePuedeAutorizar,
                                     fontSize = 12.sp,
+                                    fontWeight = pesoNormal,
                                     color = TextoSecundario
                                 )
                             }
@@ -598,8 +623,22 @@ fun DetalleOrdenScreen(
                             onDismissRequest = { confirmarBorradoDetalle = false },
                             containerColor = GrisSuperficie,
                             shape = RoundedCornerShape(18.dp),
-                            title = { Text("Eliminar Orden #${orden.id}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextoOscuro) },
-                            text = { Text("Esta acción eliminará la orden y su historial de estados. ¿Continuar?", fontSize = 13.sp, color = TextoSecundario) },
+                            title = {
+                                Text(
+                                    "${strings.eliminarOrdenTitulo} #${orden.id}",
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextoOscuro
+                                )
+                            },
+                            text = {
+                                Text(
+                                    strings.confirmarEliminarDetalleMsg,
+                                    fontSize = 13.sp,
+                                    fontWeight = pesoNormal,
+                                    color = TextoSecundario
+                                )
+                            },
                             confirmButton = {
                                 Button(
                                     onClick = {
@@ -610,12 +649,12 @@ fun DetalleOrdenScreen(
                                     shape = RoundedCornerShape(10.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                                 ) {
-                                    Text("Sí, eliminar", fontSize = 13.sp)
+                                    Text(strings.btnSiEliminar, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                 }
                             },
                             dismissButton = {
                                 TextButton(onClick = { confirmarBorradoDetalle = false }) {
-                                    Text("Cancelar", fontSize = 13.sp, color = TextoSecundario)
+                                    Text(strings.cancelar, fontSize = 13.sp, color = TextoSecundario)
                                 }
                             }
                         )
@@ -624,7 +663,7 @@ fun DetalleOrdenScreen(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, GrisBorde),
+                        border = BorderStroke(if (config.altoContraste) 1.5.dp else 1.dp, GrisBorde),
                         colors = CardDefaults.cardColors(containerColor = GrisSuperficie)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
@@ -632,15 +671,16 @@ fun DetalleOrdenScreen(
                                 Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, tint = AzulVariante, modifier = Modifier.size(19.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    "Control de Administrador",
+                                    strings.controlAdminTitulo,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = TextoOscuro
                                 )
                             }
                             Text(
-                                text = "Gestiona manualmente el estado de la orden o elimínala del registro.",
+                                text = strings.controlAdminSubtitulo,
                                 fontSize = 12.sp,
+                                fontWeight = pesoNormal,
                                 color = TextoSecundario
                             )
 
@@ -650,15 +690,16 @@ fun DetalleOrdenScreen(
                                 OutlinedButton(
                                     onClick = { menuEstadosExpandido = true },
                                     shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(1.dp, AzulVariante.copy(alpha = 0.6f)),
+                                    border = BorderStroke(1.dp, AzulVariante.copy(alpha = 0.7f)),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(42.dp)
+                                        .defaultMinSize(minHeight = 42.dp)
                                 ) {
                                     Text(
-                                        "Estado actual: ${orden.estado.name.replace("_", " ")}",
+                                        "${strings.estadoActualLabel} ${strings.nombreEstado(orden.estado, config.idioma == IdiomaApp.EN)}",
                                         fontSize = 13.sp,
-                                        color = Color(0xFF7CE8E2)
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.acentoBrillante
                                     )
                                 }
 
@@ -668,7 +709,12 @@ fun DetalleOrdenScreen(
                                 ) {
                                     EstadoOrden.values().forEach { estadoOpcion ->
                                         DropdownMenuItem(
-                                            text = { Text(estadoOpcion.name.replace("_", " "), fontSize = 13.sp) },
+                                            text = {
+                                                Text(
+                                                    strings.nombreEstado(estadoOpcion, config.idioma == IdiomaApp.EN),
+                                                    fontSize = 13.sp
+                                                )
+                                            },
                                             onClick = {
                                                 menuEstadosExpandido = false
                                                 onCambiarEstadoAdmin(orden.id, estadoOpcion)
@@ -687,11 +733,11 @@ fun DetalleOrdenScreen(
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(42.dp)
+                                    .defaultMinSize(minHeight = 42.dp)
                             ) {
                                 Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(17.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Eliminar Orden y Estado", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Text(strings.btnEliminarOrdenYEstado, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }

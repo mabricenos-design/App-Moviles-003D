@@ -6,5 +6,7 @@ data class OrdenDto(
     val clienteId: String,
     val fechaIngreso: String,
     val estado: String,
-    val diagnostico: String?
+    val diagnostico: String?,
+    val montoTotal: Double? = null,
+    val detalleServicios: String? = null
 )

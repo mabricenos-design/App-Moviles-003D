@@ -26,13 +26,19 @@ class MCmovilRepository(
                     clienteId = dto.clienteId,
                     fechaIngreso = dto.fechaIngreso,
                     estado = dto.estado.uppercase(),
-                    diagnostico = dto.diagnostico
+                    diagnostico = dto.diagnostico,
+                    montoCotizacion = dto.montoTotal,
+                    detalleCotizacion = dto.detalleServicios
                 )
             }
             ordenDao.insertarOrdenes(entidades)
         } catch (e: Exception) {
             e.printStackTrace()
         }
+    }
+
+    suspend fun guardarOrdenLocal(orden: OrdenEntity) {
+        ordenDao.insertarOrden(orden)
     }
 
     suspend fun actualizarEstadoOrden(ordenId: String, nuevoEstado: String) {
@@ -49,7 +55,7 @@ class MCmovilRepository(
         }
     }
 
-    // --- NUEVAS FUNCIONES PARA CONSUMIR LA API REST ---
+    // --- FUNCIONES PARA CONSUMIR LA API REST ---
 
     suspend fun login(correo: String, clave: String): Response<LoginResponse> {
         val request = LoginRequest(correo = correo, clave = clave)
@@ -83,7 +89,9 @@ class MCmovilRepository(
                         clienteId = dto.clienteId,
                         fechaIngreso = dto.fechaIngreso,
                         estado = dto.estado.uppercase(),
-                        diagnostico = dto.diagnostico
+                        diagnostico = dto.diagnostico,
+                        montoCotizacion = dto.montoTotal,
+                        detalleCotizacion = dto.detalleServicios
                     )
                 )
                 true
@@ -141,7 +149,9 @@ class MCmovilRepository(
                         clienteId = dto.clienteId,
                         fechaIngreso = dto.fechaIngreso,
                         estado = dto.estado,
-                        diagnostico = dto.diagnostico
+                        diagnostico = dto.diagnostico,
+                        montoCotizacion = dto.montoTotal ?: montoTotal,
+                        detalleCotizacion = dto.detalleServicios ?: detallesServicios
                     )
                 )
                 true

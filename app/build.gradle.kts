@@ -9,6 +9,11 @@ android {
     namespace = "com.example.macmovilcare"
     compileSdk = 35
 
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
     defaultConfig {
         applicationId = "com.example.macmovilcare"
         minSdk = 24

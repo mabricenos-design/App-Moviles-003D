@@ -27,11 +27,18 @@ import java.util.Locale
 
 typealias MapaQrOrdenes = Map<String, String>
 
-class OrdenesViewModel(application: Application) : AndroidViewModel(application) {
+class OrdenesViewModel(
+    application: Application,
+    private val repositoryOverride: MCmovilRepository? = null
+) : AndroidViewModel(application) {
+
+    constructor(application: Application) : this(application, null)
 
     private val repository: MCmovilRepository by lazy {
-        val dao = AppDatabase.getDatabase(getApplication()).ordenDao()
-        MCmovilRepository(ordenDao = dao, apiService = RetrofitClient.apiService)
+        repositoryOverride ?: MCmovilRepository(
+            ordenDao = AppDatabase.getDatabase(getApplication()).ordenDao(),
+            apiService = RetrofitClient.apiService
+        )
     }
 
     private val prefs = application.getSharedPreferences("mcmovil_cache", Context.MODE_PRIVATE)
@@ -94,16 +101,19 @@ class OrdenesViewModel(application: Application) : AndroidViewModel(application)
             try {
                 repository.todasLasOrdenes.collect { entidades ->
                     if (entidades.isEmpty()) {
-                        val dao = AppDatabase.getDatabase(getApplication()).ordenDao()
-                        val datosPrueba = listOf(
+                        repository.guardarOrdenLocal(
                             OrdenEntity(
                                 id = "101",
                                 equipoId = "EQ-550",
                                 clienteId = "CLI-01",
                                 fechaIngreso = "10-10-2026",
                                 estado = "COTIZADO_PENDIENTE",
-                                diagnostico = "Falla en la tarjeta de video y suciedad interna."
-                            ),
+                                diagnostico = "Falla en la tarjeta de video y suciedad interna.",
+                                montoCotizacion = 45000.0,
+                                detalleCotizacion = "Limpieza profunda + cambio de componente electrónico"
+                            )
+                        )
+                        repository.guardarOrdenLocal(
                             OrdenEntity(
                                 id = "102",
                                 equipoId = "EQ-720",
@@ -113,14 +123,13 @@ class OrdenesViewModel(application: Application) : AndroidViewModel(application)
                                 diagnostico = "Mantención preventiva y cambio de batería."
                             )
                         )
-                        dao.insertarOrdenes(datosPrueba)
                     } else {
                         val listaMapeada = entidades.map { entidad ->
                             val estadoOrden = runCatching { EstadoOrden.valueOf(entidad.estado) }
                                 .getOrDefault(EstadoOrden.INGRESADO)
 
-                            // Si la orden ya está aprobada, aseguramos su URL QR en línea inmediatamente
                             if (estadoOrden == EstadoOrden.APROBADO ||
+                                estadoOrden == EstadoOrden.EN_REPARACION ||
                                 estadoOrden == EstadoOrden.LISTO_PARA_ENTREGA ||
                                 estadoOrden == EstadoOrden.ENTREGADO
                             ) {
@@ -130,6 +139,24 @@ class OrdenesViewModel(application: Application) : AndroidViewModel(application)
                                 }
                             }
 
+                            val cotizacionPersistida = cotizacionesMap[entidad.id]
+                                ?: if ((entidad.montoCotizacion ?: 0.0) > 0.0) {
+                                    Cotizacion(
+                                        id = "COT-${entidad.id}",
+                                        montoTotal = entidad.montoCotizacion!!,
+                                        detalleServicios = entidad.detalleCotizacion ?: "Servicio técnico",
+                                        requiereAutorizacion = true,
+                                        estadoAutorizacion = when (estadoOrden) {
+                                            EstadoOrden.APROBADO,
+                                            EstadoOrden.EN_REPARACION,
+                                            EstadoOrden.LISTO_PARA_ENTREGA,
+                                            EstadoOrden.ENTREGADO -> "APROBADO"
+                                            EstadoOrden.RECHAZADO -> "RECHAZADO"
+                                            else -> "PENDIENTE"
+                                        }
+                                    )
+                                } else null
+
                             OrdenTrabajo(
                                 id = entidad.id,
                                 equipoId = entidad.equipoId,
@@ -137,7 +164,7 @@ class OrdenesViewModel(application: Application) : AndroidViewModel(application)
                                 fechaIngreso = entidad.fechaIngreso,
                                 estado = estadoOrden,
                                 diagnostico = entidad.diagnostico,
-                                cotizacion = cotizacionesMap[entidad.id],
+                                cotizacion = cotizacionPersistida,
                                 evidencias = evidenciasMap[entidad.id] ?: emptyList()
                             )
                         }
@@ -159,6 +186,7 @@ class OrdenesViewModel(application: Application) : AndroidViewModel(application)
 
         if (encontrada != null && (
                     encontrada.estado == EstadoOrden.APROBADO ||
+                            encontrada.estado == EstadoOrden.EN_REPARACION ||
                             encontrada.estado == EstadoOrden.LISTO_PARA_ENTREGA ||
                             encontrada.estado == EstadoOrden.ENTREGADO
                     )
@@ -191,7 +219,6 @@ class OrdenesViewModel(application: Application) : AndroidViewModel(application)
             cotizacionesMap[ordenId] = cot.copy(estadoAutorizacion = nuevoEstado)
         }
 
-        // Generar y mostrar el QR en pantalla de inmediato al aprobar
         if (aprobada) {
             val urlQrInmediata = RetiroQrApiService.construirUrlImagenQr(ordenId)
             _urlsQrPorOrden.value = _urlsQrPorOrden.value + (ordenId to urlQrInmediata)
@@ -305,17 +332,18 @@ class OrdenesViewModel(application: Application) : AndroidViewModel(application)
                 detallesServicios = detalles
             )
             if (!exitoRemoto) {
-                val dao = AppDatabase.getDatabase(getApplication()).ordenDao()
                 val actual = _ordenes.value.find { it.id == ordenId }
                 if (actual != null) {
-                    dao.insertarOrden(
+                    repository.guardarOrdenLocal(
                         OrdenEntity(
                             id = actual.id,
                             equipoId = actual.equipoId,
                             clienteId = actual.clienteId,
                             fechaIngreso = actual.fechaIngreso,
                             estado = "COTIZADO_PENDIENTE",
-                            diagnostico = diagnostico
+                            diagnostico = diagnostico,
+                            montoCotizacion = monto,
+                            detalleCotizacion = detalles
                         )
                     )
                 }

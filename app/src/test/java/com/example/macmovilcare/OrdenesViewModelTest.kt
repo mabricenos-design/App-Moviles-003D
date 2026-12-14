@@ -4,12 +4,13 @@ import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.ConnectivityManager
-import com.example.macmovilcare.data.local.AppDatabase
 import com.example.macmovilcare.data.local.dao.OrdenesDao
 import com.example.macmovilcare.data.local.entity.OrdenEntity
+import com.example.macmovilcare.data.remote.ApiService
 import com.example.macmovilcare.data.remote.IndicadoresApiService
 import com.example.macmovilcare.data.remote.IndicadoresResponse
 import com.example.macmovilcare.data.remote.RetrofitIndicadoresClient
+import com.example.macmovilcare.data.repository.MCmovilRepository
 import com.example.macmovilcare.viewmodel.OrdenesViewModel
 import io.mockk.*
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +35,8 @@ class OrdenesViewModelTest {
     private lateinit var prefsEditor: SharedPreferences.Editor
     private lateinit var connectivityManager: ConnectivityManager
     private lateinit var ordenDao: OrdenesDao
+    private lateinit var apiService: ApiService
+    private lateinit var repository: MCmovilRepository
     private lateinit var ordenesFlow: MutableStateFlow<List<OrdenEntity>>
     private lateinit var indicadoresService: IndicadoresApiService
 
@@ -46,6 +49,7 @@ class OrdenesViewModelTest {
         prefsEditor = mockk(relaxed = true)
         connectivityManager = mockk(relaxed = true)
         ordenDao = mockk(relaxed = true)
+        apiService = mockk(relaxed = true)
         indicadoresService = mockk(relaxed = true)
 
         every { application.getSharedPreferences(any(), any()) } returns sharedPrefs
@@ -67,11 +71,9 @@ class OrdenesViewModelTest {
             )
         )
         every { ordenDao.obtenerTodasLasOrdenes() } returns ordenesFlow
+        coEvery { apiService.obtenerOrdenes() } returns emptyList()
 
-        mockkObject(AppDatabase)
-        val mockDb = mockk<AppDatabase>()
-        every { AppDatabase.getDatabase(any()) } returns mockDb
-        every { mockDb.ordenDao() } returns ordenDao
+        repository = MCmovilRepository(ordenDao = ordenDao, apiService = apiService)
 
         mockkObject(RetrofitIndicadoresClient)
         every { RetrofitIndicadoresClient.apiService } returns indicadoresService
@@ -95,7 +97,7 @@ class OrdenesViewModelTest {
 
     @Test
     fun `al iniciar carga ordenes desde Room y actualiza valor del dolar desde API externa`() = runTest {
-        val viewModel = OrdenesViewModel(application)
+        val viewModel = OrdenesViewModel(application, repository)
         val job = backgroundScope.launch { viewModel.ordenes.collect {} }
 
         val lista = awaitRealTime { viewModel.ordenes.first { it.isNotEmpty() } }
@@ -109,7 +111,7 @@ class OrdenesViewModelTest {
 
     @Test
     fun `seleccionarOrden actualiza ordenSeleccionada con el id indicado`() = runTest {
-        val viewModel = OrdenesViewModel(application)
+        val viewModel = OrdenesViewModel(application, repository)
         val job = backgroundScope.launch { viewModel.ordenes.collect {} }
 
         awaitRealTime { viewModel.ordenes.first { it.isNotEmpty() } }
@@ -122,7 +124,7 @@ class OrdenesViewModelTest {
 
     @Test
     fun `dispararNotificacionNuevaSolicitud y limpiarNotificacion gestionan el banner correctamente`() = runTest {
-        val viewModel = OrdenesViewModel(application)
+        val viewModel = OrdenesViewModel(application, repository)
 
         viewModel.dispararNotificacionNuevaSolicitud("EQ-999", "Pantalla rota")
         assertTrue(viewModel.notificacionTecnico.value?.contains("EQ-999") == true)
@@ -133,7 +135,7 @@ class OrdenesViewModelTest {
 
     @Test
     fun `responderSolicitudComoTecnico genera cotizacion y adjunta evidencia fotografica`() = runTest {
-        val viewModel = OrdenesViewModel(application)
+        val viewModel = OrdenesViewModel(application, repository)
         val job = backgroundScope.launch { viewModel.ordenes.collect {} }
 
         awaitRealTime { viewModel.ordenes.first { it.isNotEmpty() } }
@@ -149,10 +151,19 @@ class OrdenesViewModelTest {
         awaitRealTime {
             Thread.sleep(150)
             ordenesFlow.value = listOf(
-                OrdenEntity("101", "EQ-550", "CLI-01", "10-10-2026", "COTIZADO_PENDIENTE", "Placa madre sulfatada")
+                OrdenEntity(
+                    id = "101",
+                    equipoId = "EQ-550",
+                    clienteId = "CLI-01",
+                    fechaIngreso = "10-10-2026",
+                    estado = "COTIZADO_PENDIENTE",
+                    diagnostico = "Placa madre sulfatada",
+                    montoCotizacion = 65000.0,
+                    detalleCotizacion = "Limpieza ultrasónica + soldadura"
+                )
             )
             val actualizada = viewModel.ordenes.first { lista ->
-                lista.any { it.id == "101" && it.cotizacion != null }
+                lista.any { it.id == "101" && it.cotizacion?.montoTotal == 65000.0 }
             }.find { it.id == "101" }
 
             assertEquals(65000.0, actualizada?.cotizacion?.montoTotal ?: 0.0, 0.01)
@@ -163,7 +174,7 @@ class OrdenesViewModelTest {
 
     @Test
     fun `responderCotizacion cambia estado de autorizacion a APROBADO`() = runTest {
-        val viewModel = OrdenesViewModel(application)
+        val viewModel = OrdenesViewModel(application, repository)
         val job = backgroundScope.launch { viewModel.ordenes.collect {} }
 
         awaitRealTime { viewModel.ordenes.first { it.isNotEmpty() } }

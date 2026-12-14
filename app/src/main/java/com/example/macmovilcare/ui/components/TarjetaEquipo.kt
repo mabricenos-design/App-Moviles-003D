@@ -1,5 +1,6 @@
 package com.example.macmovilcare.ui.components
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,12 +20,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.macmovilcare.model.OrdenTrabajo
-import com.example.macmovilcare.ui.theme.AzulContenedor
-import com.example.macmovilcare.ui.theme.AzulVariante
-import com.example.macmovilcare.ui.theme.GrisBorde
-import com.example.macmovilcare.ui.theme.GrisSuperficie
-import com.example.macmovilcare.ui.theme.TextoOscuro
-import com.example.macmovilcare.ui.theme.TextoSecundario
+import com.example.macmovilcare.ui.theme.*
 
 @Composable
 fun TarjetaOrden(
@@ -33,14 +29,28 @@ fun TarjetaOrden(
     onClick: () -> Unit,
     onEliminarClick: (() -> Unit)? = null
 ) {
+    val config = LocalAppConfig.current
+    val strings = LocalAppStrings.current
+    val pesoNormal = if (config.textoNegrita) FontWeight.Bold else FontWeight.Normal
+
+    val animacionModifier = if (config.reducirMovimiento) {
+        Modifier
+    } else {
+        Modifier.animateContentSize()
+    }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 5.dp)
+            .then(animacionModifier)
             .clip(RoundedCornerShape(14.dp))
             .clickable { onClick() },
         shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, GrisBorde.copy(alpha = 0.75f)),
+        border = BorderStroke(
+            width = if (config.altoContraste) 1.5.dp else 1.dp,
+            color = GrisBorde.copy(alpha = if (config.altoContraste) 1f else 0.75f)
+        ),
         colors = CardDefaults.cardColors(containerColor = GrisSuperficie)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -70,7 +80,7 @@ fun TarjetaOrden(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "Orden #${orden.id}",
+                            text = "${strings.ordenLabel} #${orden.id}",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             color = TextoOscuro
@@ -78,12 +88,15 @@ fun TarjetaOrden(
                         Text(
                             text = nombreEquipo,
                             fontSize = 12.sp,
+                            fontWeight = pesoNormal,
                             color = TextoSecundario,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
+
+                Spacer(modifier = Modifier.width(6.dp))
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     EstadoBadge(estado = orden.estado)
@@ -95,7 +108,7 @@ fun TarjetaOrden(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.DeleteOutline,
-                                contentDescription = "Eliminar orden",
+                                contentDescription = strings.eliminar,
                                 tint = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -109,8 +122,9 @@ fun TarjetaOrden(
                 Text(
                     text = orden.diagnostico,
                     fontSize = 13.sp,
-                    color = TextoOscuro.copy(alpha = 0.85f),
-                    maxLines = 2,
+                    fontWeight = pesoNormal,
+                    color = TextoOscuro.copy(alpha = 0.9f),
+                    maxLines = if (config.escalaTexto.factor > 1.0f) 4 else 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -124,7 +138,10 @@ fun TarjetaOrden(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.DateRange,
                         contentDescription = null,
@@ -133,16 +150,17 @@ fun TarjetaOrden(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "Ingreso: ${orden.fechaIngreso}",
+                        text = "${strings.ingresoLabel} ${orden.fechaIngreso}",
                         fontSize = 11.sp,
+                        fontWeight = pesoNormal,
                         color = TextoSecundario
                     )
                 }
 
                 Text(
-                    text = "Ver detalle →",
+                    text = strings.verDetalle,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     color = AzulVariante
                 )
             }

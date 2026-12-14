@@ -28,7 +28,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.macmovilcare.ui.theme.AzulVariante
-import com.example.macmovilcare.ui.theme.GrisBorde
 import com.example.macmovilcare.ui.theme.GrisSuperficie
 import com.example.macmovilcare.ui.theme.TextoOscuro
 import com.example.macmovilcare.ui.theme.TextoSecundario
@@ -44,6 +43,13 @@ fun EscanerQrDialog(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+
+    val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
+    DisposableEffect(Unit) {
+        onDispose {
+            cameraExecutor.shutdown()
+        }
+    }
 
     var tienePermisoCamara by remember {
         mutableStateOf(
@@ -99,7 +105,6 @@ fun EscanerQrDialog(
                             factory = { ctx ->
                                 val previewView = PreviewView(ctx)
                                 val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
-                                val executor = Executors.newSingleThreadExecutor()
                                 val scanner = BarcodeScanning.getClient()
 
                                 cameraProviderFuture.addListener({
@@ -113,7 +118,7 @@ fun EscanerQrDialog(
                                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                                         .build()
 
-                                    analysis.setAnalyzer(executor) { imageProxy ->
+                                    analysis.setAnalyzer(cameraExecutor) { imageProxy ->
                                         val mediaImage = imageProxy.image
                                         if (mediaImage != null && !yaEscaneado) {
                                             val inputImage = InputImage.fromMediaImage(

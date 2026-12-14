@@ -7,4 +7,10 @@ local.properties
 app/build/
 /captures
 .externalNativeBuild
-.cxx
+.cxxmcmovilbackend/node_modules/
+
+node_modules/
+**/node_modules/
+app/release/
+*.apk
+.kotlin/

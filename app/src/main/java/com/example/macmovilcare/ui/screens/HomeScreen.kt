@@ -1,7 +1,13 @@
 package com.example.macmovilcare.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -10,25 +16,22 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ExitToApp
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.QrCodeScanner
-import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.macmovilcare.model.EstadoOrden
-import com.example.macmovilcare.model.OrdenTrabajo
-import com.example.macmovilcare.model.RolUsuario
+import com.example.macmovilcare.model.*
 import com.example.macmovilcare.ui.components.EscanerQrDialog
+import com.example.macmovilcare.ui.components.PanelConfiguracionDialog
 import com.example.macmovilcare.ui.components.TarjetaOrden
 import com.example.macmovilcare.ui.theme.*
 
@@ -41,6 +44,16 @@ fun HomeScreen(
     esPantallaAncha: Boolean = false,
     mensajeNotificacion: String? = null,
     resultadoEscaneoQr: String? = null,
+    configActual: ConfiguracionApp = ConfiguracionApp(),
+    onCambiarIdioma: (IdiomaApp) -> Unit = {},
+    onCambiarTema: (TemaApariencia) -> Unit = {},
+    onCambiarEscalaTexto: (EscalaTexto) -> Unit = {},
+    onToggleTextoNegrita: (Boolean) -> Unit = {},
+    onToggleAltoContraste: (Boolean) -> Unit = {},
+    onCambiarFiltroDaltonismo: (FiltroDaltonismo) -> Unit = {},
+    onToggleIndicadoresReforzados: (Boolean) -> Unit = {},
+    onToggleReducirMovimiento: (Boolean) -> Unit = {},
+    onRestaurarConfigDefecto: () -> Unit = {},
     onDescartarNotificacion: () -> Unit = {},
     onQrEscaneadoPorTecnico: (String) -> Unit = {},
     onLimpiarResultadoQr: () -> Unit = {},
@@ -49,9 +62,32 @@ fun HomeScreen(
     onEliminarOrden: (String) -> Unit = {},
     onCerrarSesion: () -> Unit
 ) {
+    val colors = LocalAppColors.current
+    val strings = LocalAppStrings.current
+    val pesoNormal = if (configActual.textoNegrita) FontWeight.Bold else FontWeight.Normal
+
     var ordenAEliminar by remember { mutableStateOf<OrdenTrabajo?>(null) }
     var filtroEstadoAdmin by remember { mutableStateOf<EstadoOrden?>(null) }
     var mostrarEscanerQr by remember { mutableStateOf(false) }
+    var mostrarPanelPerfil by remember { mutableStateOf(false) }
+
+    if (mostrarPanelPerfil) {
+        PanelConfiguracionDialog(
+            nombreUsuario = nombreUsuario,
+            rolUsuario = rolUsuario,
+            config = configActual,
+            onCambiarIdioma = onCambiarIdioma,
+            onCambiarTema = onCambiarTema,
+            onCambiarEscalaTexto = onCambiarEscalaTexto,
+            onToggleTextoNegrita = onToggleTextoNegrita,
+            onToggleAltoContraste = onToggleAltoContraste,
+            onCambiarFiltroDaltonismo = onCambiarFiltroDaltonismo,
+            onToggleIndicadoresReforzados = onToggleIndicadoresReforzados,
+            onToggleReducirMovimiento = onToggleReducirMovimiento,
+            onRestaurarDefecto = onRestaurarConfigDefecto,
+            onCerrar = { mostrarPanelPerfil = false }
+        )
+    }
 
     if (mostrarEscanerQr) {
         EscanerQrDialog(
@@ -70,7 +106,7 @@ fun HomeScreen(
             shape = RoundedCornerShape(18.dp),
             title = {
                 Text(
-                    text = "Validación de Retiro",
+                    text = strings.validacionRetiroTitulo,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
                     color = TextoOscuro
@@ -80,7 +116,8 @@ fun HomeScreen(
                 Text(
                     text = mensajeResultado,
                     fontSize = 13.sp,
-                    color = if (mensajeResultado.startsWith("Error")) EstadoRojo else Color(0xFF7CE8E2)
+                    fontWeight = pesoNormal,
+                    color = if (mensajeResultado.startsWith("Error")) EstadoRojo else colors.acentoBrillante
                 )
             },
             confirmButton = {
@@ -88,7 +125,7 @@ fun HomeScreen(
                     onClick = onLimpiarResultadoQr,
                     colors = ButtonDefaults.buttonColors(containerColor = AzulVariante)
                 ) {
-                    Text("Aceptar")
+                    Text(strings.aceptar, fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -99,11 +136,19 @@ fun HomeScreen(
             onDismissRequest = { ordenAEliminar = null },
             containerColor = GrisSuperficie,
             shape = RoundedCornerShape(18.dp),
-            title = { Text("Eliminar Orden #${orden.id}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextoOscuro) },
+            title = {
+                Text(
+                    "${strings.eliminarOrdenTitulo} #${orden.id}",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextoOscuro
+                )
+            },
             text = {
                 Text(
-                    "¿Deseas eliminar permanentemente esta orden y su estado actual (${orden.estado.name})?",
+                    "${strings.eliminarOrdenMensaje} (${strings.nombreEstado(orden.estado, configActual.idioma == IdiomaApp.EN)})",
                     fontSize = 13.sp,
+                    fontWeight = pesoNormal,
                     color = TextoSecundario
                 )
             },
@@ -116,12 +161,12 @@ fun HomeScreen(
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Eliminar", fontSize = 13.sp)
+                    Text(strings.eliminar, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { ordenAEliminar = null }) {
-                    Text("Cancelar", fontSize = 13.sp, color = TextoSecundario)
+                    Text(strings.cancelar, fontSize = 13.sp, color = TextoSecundario)
                 }
             }
         )
@@ -145,9 +190,9 @@ fun HomeScreen(
     val otrasOrdenesCliente = ordenesFiltradas.filter { it.estado != EstadoOrden.COTIZADO_PENDIENTE }
 
     val (tituloPantalla, subtituloRol) = when (rolUsuario) {
-        RolUsuario.CLIENTE -> "Mis Equipos" to "Portal de Cliente"
-        RolUsuario.TECNICO -> "Taller Técnico" to "Órdenes Asignadas"
-        RolUsuario.ADMINISTRADOR -> "Panel Global" to "Administración de Taller"
+        RolUsuario.CLIENTE -> strings.tituloCliente to strings.subtituloCliente
+        RolUsuario.TECNICO -> strings.tituloTecnico to strings.subtituloTecnico
+        RolUsuario.ADMINISTRADOR -> strings.tituloAdmin to strings.subtituloAdmin
     }
 
     Scaffold(
@@ -158,7 +203,7 @@ fun HomeScreen(
                     .fillMaxWidth()
                     .background(
                         brush = Brush.horizontalGradient(
-                            colors = listOf(Color(0xFF12272A), Color(0xFF1D4F4E))
+                            colors = listOf(colors.topBarInicio, colors.topBarFin)
                         )
                     )
             ) {
@@ -172,43 +217,58 @@ fun HomeScreen(
                                 text = tituloPantalla,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White,
+                                color = colors.topBarTexto,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = subtituloRol,
                                 fontSize = 11.sp,
-                                color = Color(0xFFCBD5E1),
+                                fontWeight = pesoNormal,
+                                color = colors.topBarSubtitulo,
                                 maxLines = 1
                             )
                         }
                     },
                     actions = {
+                        // Chip interactivo de Perfil: abre el Panel de Idioma, Apariencia y Accesibilidad
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = Color(0xFF143537),
-                            border = BorderStroke(1.dp, AzulVariante.copy(alpha = 0.55f)),
-                            modifier = Modifier.padding(end = 4.dp)
+                            color = colors.chipPerfilFondo,
+                            border = BorderStroke(
+                                width = if (configActual.altoContraste) 1.5.dp else 1.dp,
+                                color = Color(0xFF7CE8E2).copy(alpha = 0.7f)
+                            ),
+                            modifier = Modifier
+                                .padding(end = 4.dp)
+                                .clip(RoundedCornerShape(50))
+                                .clickable { mostrarPanelPerfil = true }
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Person,
-                                    contentDescription = null,
+                                    contentDescription = strings.configurarPerfilHint,
                                     tint = Color(0xFF7CE8E2),
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
-                                    text = "Bienvenido, $nombreUsuario",
+                                    text = "${strings.bienvenido}, $nombreUsuario",
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Bold,
                                     color = Color(0xFF7CE8E2),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Icon(
+                                    imageVector = Icons.Rounded.Tune,
+                                    contentDescription = strings.configurarPerfilHint,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
                                 )
                             }
                         }
@@ -216,7 +276,7 @@ fun HomeScreen(
                         IconButton(onClick = onCerrarSesion) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ExitToApp,
-                                contentDescription = "Cerrar sesión",
+                                contentDescription = strings.cerrarSesion,
                                 tint = Color(0xFF7CE8E2),
                                 modifier = Modifier.size(21.dp)
                             )
@@ -233,9 +293,9 @@ fun HomeScreen(
                         shape = RoundedCornerShape(14.dp),
                         containerColor = AzulVariante,
                         contentColor = Color.White,
-                        modifier = Modifier.height(46.dp),
+                        modifier = Modifier.defaultMinSize(minHeight = 46.dp),
                         icon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(19.dp)) },
-                        text = { Text("Nueva Solicitud", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                        text = { Text(strings.fabNuevaSolicitud, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                     )
                 }
                 RolUsuario.TECNICO -> {
@@ -244,9 +304,9 @@ fun HomeScreen(
                         shape = RoundedCornerShape(14.dp),
                         containerColor = AzulVariante,
                         contentColor = Color.White,
-                        modifier = Modifier.height(46.dp),
+                        modifier = Modifier.defaultMinSize(minHeight = 46.dp),
                         icon = { Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, modifier = Modifier.size(19.dp)) },
-                        text = { Text("Escanear QR Retiro", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                        text = { Text(strings.fabEscanearQr, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                     )
                 }
                 else -> {}
@@ -270,10 +330,46 @@ fun HomeScreen(
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    KpiCard(titulo = "Total", valor = "$total", color = EstadoAzul, modifier = Modifier.weight(1f))
-                    KpiCard(titulo = "Pendientes", valor = "$pendientes", color = EstadoRojo, modifier = Modifier.weight(1f))
-                    KpiCard(titulo = "En Taller", valor = "$enTaller", color = EstadoAzul, modifier = Modifier.weight(1f))
-                    KpiCard(titulo = "Listos", valor = "$finalizados", color = EstadoVerde, modifier = Modifier.weight(1f))
+                    KpiCard(
+                        titulo = strings.kpiTotal,
+                        valor = "$total",
+                        color = EstadoAzul,
+                        icono = Icons.Rounded.Assignment,
+                        simboloForma = "●",
+                        reforzado = configActual.indicadoresReforzados,
+                        altoContraste = configActual.altoContraste,
+                        modifier = Modifier.weight(1f)
+                    )
+                    KpiCard(
+                        titulo = strings.kpiPendientes,
+                        valor = "$pendientes",
+                        color = EstadoRojo,
+                        icono = Icons.Rounded.WarningAmber,
+                        simboloForma = "▲",
+                        reforzado = configActual.indicadoresReforzados,
+                        altoContraste = configActual.altoContraste,
+                        modifier = Modifier.weight(1f)
+                    )
+                    KpiCard(
+                        titulo = strings.kpiEnTaller,
+                        valor = "$enTaller",
+                        color = EstadoAzul,
+                        icono = Icons.Rounded.Build,
+                        simboloForma = "⚙",
+                        reforzado = configActual.indicadoresReforzados,
+                        altoContraste = configActual.altoContraste,
+                        modifier = Modifier.weight(1f)
+                    )
+                    KpiCard(
+                        titulo = strings.kpiListos,
+                        valor = "$finalizados",
+                        color = EstadoVerde,
+                        icono = Icons.Rounded.CheckCircle,
+                        simboloForma = "✓",
+                        reforzado = configActual.indicadoresReforzados,
+                        altoContraste = configActual.altoContraste,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
 
                 Row(
@@ -291,7 +387,7 @@ fun HomeScreen(
                             containerColor = GrisSuperficie,
                             labelColor = TextoSecundario,
                             selectedContainerColor = AzulContenedor,
-                            selectedLabelColor = Color(0xFF7CE8E2)
+                            selectedLabelColor = colors.acentoBrillante
                         ),
                         border = FilterChipDefaults.filterChipBorder(
                             enabled = true,
@@ -299,12 +395,22 @@ fun HomeScreen(
                             borderColor = GrisBorde,
                             selectedBorderColor = AzulVariante
                         ),
-                        label = { Text("Todos (${ordenes.size})", fontSize = 12.sp) }
+                        label = {
+                            Text(
+                                "${strings.filtroTodos} (${ordenes.size})",
+                                fontSize = 12.sp,
+                                fontWeight = if (configActual.textoNegrita) FontWeight.Bold else FontWeight.Medium
+                            )
+                        }
                     )
                     EstadoOrden.values().forEach { estadoOpcion ->
                         val cantidad = ordenes.count { it.estado == estadoOpcion }
                         if (cantidad > 0) {
                             val seleccionado = filtroEstadoAdmin == estadoOpcion
+                            val nombreEstado = strings.nombreEstado(
+                                estadoOpcion,
+                                configActual.idioma == IdiomaApp.EN
+                            )
                             FilterChip(
                                 selected = seleccionado,
                                 onClick = {
@@ -315,7 +421,7 @@ fun HomeScreen(
                                     containerColor = GrisSuperficie,
                                     labelColor = TextoSecundario,
                                     selectedContainerColor = AzulContenedor,
-                                    selectedLabelColor = Color(0xFF7CE8E2)
+                                    selectedLabelColor = colors.acentoBrillante
                                 ),
                                 border = FilterChipDefaults.filterChipBorder(
                                     enabled = true,
@@ -323,40 +429,45 @@ fun HomeScreen(
                                     borderColor = GrisBorde,
                                     selectedBorderColor = AzulVariante
                                 ),
-                                label = { Text("${estadoOpcion.name.replace("_", " ")} ($cantidad)", fontSize = 12.sp) }
+                                label = {
+                                    Text(
+                                        "$nombreEstado ($cantidad)",
+                                        fontSize = 12.sp,
+                                        fontWeight = if (configActual.textoNegrita) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                }
                             )
                         }
                     }
                 }
             }
 
-            if (rolUsuario == RolUsuario.TECNICO && mensajeNotificacion != null) {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    colors = CardDefaults.cardColors(containerColor = AzulContenedor),
-                    border = BorderStroke(1.dp, AzulVariante.copy(alpha = 0.5f)),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.NotificationsActive,
-                            contentDescription = null,
-                            tint = AzulVariante,
-                            modifier = Modifier.size(20.dp)
+            // Banner de notificación para el Técnico (respeta Reducir Movimiento)
+            val mostrarBanner = rolUsuario == RolUsuario.TECNICO && mensajeNotificacion != null
+            if (configActual.reducirMovimiento) {
+                if (mostrarBanner) {
+                    mensajeNotificacion?.let { textoNotif ->
+                        BannerNotificacionTecnico(
+                            textoNotif = textoNotif,
+                            altoContraste = configActual.altoContraste,
+                            textoNegrita = configActual.textoNegrita,
+                            onDescartar = onDescartarNotificacion
                         )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Nueva Solicitud Recibida", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextoOscuro)
-                            Text(mensajeNotificacion, fontSize = 12.sp, color = TextoSecundario)
-                        }
-                        TextButton(onClick = onDescartarNotificacion) {
-                            Text("Listo", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = AzulVariante)
-                        }
+                    }
+                }
+            } else {
+                AnimatedVisibility(
+                    visible = mostrarBanner,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    mensajeNotificacion?.let { textoNotif ->
+                        BannerNotificacionTecnico(
+                            textoNotif = textoNotif,
+                            altoContraste = configActual.altoContraste,
+                            textoNegrita = configActual.textoNegrita,
+                            onDescartar = onDescartarNotificacion
+                        )
                     }
                 }
             }
@@ -367,14 +478,15 @@ fun HomeScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "No hay órdenes registradas en esta vista.",
+                        text = strings.sinOrdenesEnVista,
                         fontSize = 13.sp,
+                        fontWeight = pesoNormal,
                         color = TextoSecundario
                     )
                 }
             } else {
                 LazyColumn(
-                    contentPadding = PaddingValues(bottom = 80.dp, top = 6.dp),
+                    contentPadding = PaddingValues(bottom = 86.dp, top = 6.dp),
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 16.dp)
@@ -383,9 +495,12 @@ fun HomeScreen(
                         item {
                             Card(
                                 colors = CardDefaults.cardColors(
-                                    containerColor = EstadoRojoFondo.copy(alpha = 0.7f)
+                                    containerColor = EstadoRojoFondo.copy(alpha = 0.85f)
                                 ),
-                                border = BorderStroke(1.dp, EstadoRojo.copy(alpha = 0.45f)),
+                                border = BorderStroke(
+                                    width = if (configActual.altoContraste) 1.5.dp else 1.dp,
+                                    color = EstadoRojo.copy(alpha = 0.65f)
+                                ),
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -399,20 +514,22 @@ fun HomeScreen(
                                         imageVector = Icons.Rounded.WarningAmber,
                                         contentDescription = null,
                                         tint = EstadoRojo,
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(22.dp)
                                     )
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Column {
+                                        val prefijoAlerta = if (configActual.indicadoresReforzados) "▲ " else ""
                                         Text(
-                                            text = "Cotizaciones por Autorizar (${pendientesCliente.size})",
+                                            text = "$prefijoAlerta${strings.alertaCotizacionesTitulo} (${pendientesCliente.size})",
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = EstadoRojo
                                         )
                                         Text(
-                                            text = "Revisa el diagnóstico técnico y aprueba el presupuesto.",
+                                            text = strings.alertaCotizacionesSubtitulo,
                                             fontSize = 12.sp,
-                                            color = TextoOscuro.copy(alpha = 0.85f)
+                                            fontWeight = pesoNormal,
+                                            color = TextoOscuro
                                         )
                                     }
                                 }
@@ -422,7 +539,7 @@ fun HomeScreen(
                         items(pendientesCliente) { orden ->
                             TarjetaOrden(
                                 orden = orden,
-                                nombreEquipo = "Equipo #${orden.equipoId} · Requiere aprobación",
+                                nombreEquipo = "${strings.equipoLabel} #${orden.equipoId} · ${strings.requiereAprobacion}",
                                 onClick = { onOrdenClick(orden.id) }
                             )
                         }
@@ -430,7 +547,7 @@ fun HomeScreen(
                         item {
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
-                                text = "Historial de Órdenes",
+                                text = strings.historialOrdenes,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = TextoSecundario
@@ -441,7 +558,7 @@ fun HomeScreen(
                         items(otrasOrdenesCliente) { orden ->
                             TarjetaOrden(
                                 orden = orden,
-                                nombreEquipo = "Equipo #${orden.equipoId}",
+                                nombreEquipo = "${strings.equipoLabel} #${orden.equipoId}",
                                 onClick = { onOrdenClick(orden.id) }
                             )
                         }
@@ -450,9 +567,9 @@ fun HomeScreen(
                             TarjetaOrden(
                                 orden = orden,
                                 nombreEquipo = if (orden.estado == EstadoOrden.INGRESADO && rolUsuario == RolUsuario.TECNICO) {
-                                    "Nueva solicitud · Equipo #${orden.equipoId}"
+                                    "${strings.nuevaSolicitudTag} · ${strings.equipoLabel} #${orden.equipoId}"
                                 } else {
-                                    "Equipo #${orden.equipoId}"
+                                    "${strings.equipoLabel} #${orden.equipoId}"
                                 },
                                 onClick = { onOrdenClick(orden.id) },
                                 onEliminarClick = if (rolUsuario == RolUsuario.ADMINISTRADOR) {
@@ -468,32 +585,106 @@ fun HomeScreen(
 }
 
 @Composable
+private fun BannerNotificacionTecnico(
+    textoNotif: String,
+    altoContraste: Boolean,
+    textoNegrita: Boolean,
+    onDescartar: () -> Unit
+) {
+    val strings = LocalAppStrings.current
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        colors = CardDefaults.cardColors(containerColor = AzulContenedor),
+        border = BorderStroke(
+            width = if (altoContraste) 1.5.dp else 1.dp,
+            color = AzulVariante.copy(alpha = 0.7f)
+        ),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.NotificationsActive,
+                contentDescription = null,
+                tint = AzulVariante,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    strings.bannerNuevaSolicitudTitulo,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextoOscuro
+                )
+                Text(
+                    textoNotif,
+                    fontSize = 12.sp,
+                    fontWeight = if (textoNegrita) FontWeight.Bold else FontWeight.Normal,
+                    color = TextoSecundario
+                )
+            }
+            TextButton(onClick = onDescartar) {
+                Text(
+                    strings.bannerListoBtn,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = AzulVariante
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun KpiCard(
     titulo: String,
     valor: String,
     color: Color,
+    icono: ImageVector,
+    simboloForma: String,
+    reforzado: Boolean,
+    altoContraste: Boolean,
     modifier: Modifier = Modifier
 ) {
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, GrisBorde),
+        border = BorderStroke(if (altoContraste) 1.5.dp else 1.dp, GrisBorde),
         colors = CardDefaults.cardColors(containerColor = GrisSuperficie)
     ) {
         Column(
             modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
             horizontalAlignment = Alignment.Start
         ) {
-            Text(
-                text = valor,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = color
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (reforzado) {
+                    Icon(
+                        imageVector = icono,
+                        contentDescription = null,
+                        tint = color,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                }
+                Text(
+                    text = if (reforzado) "$simboloForma $valor" else valor,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = color
+                )
+            }
             Text(
                 text = titulo,
                 fontSize = 11.sp,
-                color = TextoSecundario
+                fontWeight = FontWeight.SemiBold,
+                color = TextoSecundario,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
