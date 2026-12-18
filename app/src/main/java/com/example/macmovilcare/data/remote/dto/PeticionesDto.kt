@@ -5,6 +5,10 @@ data class LoginRequest(
     val clave: String
 )
 
+data class GoogleLoginRequest(
+    val idToken: String
+)
+
 data class RegistroRequest(
     val nombre: String,
     val correo: String,

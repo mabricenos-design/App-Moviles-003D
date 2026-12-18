@@ -12,6 +12,7 @@ import com.example.macmovilcare.data.remote.RetiroQrApiService
 import com.example.macmovilcare.data.remote.RetrofitClient
 import com.example.macmovilcare.data.remote.RetrofitIndicadoresClient
 import com.example.macmovilcare.data.repository.MCmovilRepository
+import com.example.macmovilcare.data.repository.ResultadoRemoto
 import com.example.macmovilcare.model.Cotizacion
 import com.example.macmovilcare.model.EstadoOrden
 import com.example.macmovilcare.model.Evidencia
@@ -53,6 +54,9 @@ class OrdenesViewModel(
     private val gson = Gson()
     private val semillaEvaluada = AtomicBoolean(false)
 
+    @Volatile
+    private var tokenSesion: String? = null
+
     private val _ordenes = MutableStateFlow<List<OrdenTrabajo>>(emptyList())
     val ordenes: StateFlow<List<OrdenTrabajo>> = _ordenes.asStateFlow()
 
@@ -73,7 +77,6 @@ class OrdenesViewModel(
     private val _resultadoEscaneoQr = MutableStateFlow<String?>(null)
     val resultadoEscaneoQr: StateFlow<String?> = _resultadoEscaneoQr.asStateFlow()
 
-    // Sin precarga fija de #101: las cotizaciones semilla llegan desde Room en insertarSemillasIniciales()
     private val cotizacionesMap = ConcurrentHashMap<String, Cotizacion>()
     private val evidenciasMap = ConcurrentHashMap<String, List<Evidencia>>()
 
@@ -93,6 +96,24 @@ class OrdenesViewModel(
             connectivityManager.registerDefaultNetworkCallback(networkCallback)
         } catch (e: Exception) {
             e.printStackTrace()
+        }
+    }
+
+    fun actualizarToken(token: String?) {
+        tokenSesion = token?.takeIf { it.isNotBlank() }
+    }
+
+    fun sincronizarDesdeServidor() {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { repository.sincronizarOrdenes() }
+        }
+    }
+
+    private fun mensajeErrorHttp(accion: String, code: Int, detalle: String): String {
+        return if (code == 401) {
+            "Sesión expirada. Vuelve a iniciar sesión."
+        } else {
+            "No se pudo $accion: $detalle"
         }
     }
 
@@ -303,13 +324,20 @@ class OrdenesViewModel(
     }
 
     fun responderCotizacion(ordenId: String, aprobada: Boolean) {
-        val nuevoEstado = if (aprobada) "APROBADO" else "RECHAZADO"
+        val token = tokenSesion ?: run {
+            _notificacionTecnico.value = "Sesión expirada. Vuelve a iniciar sesión."
+            return
+        }
 
-        synchronized(cotizacionesMap) {
-            cotizacionesMap[ordenId]?.let { cot ->
+        val nuevoEstado = if (aprobada) "APROBADO" else "RECHAZADO"
+        val cotizacionPrevia = synchronized(cotizacionesMap) {
+            val previa = cotizacionesMap[ordenId]
+            previa?.let { cot ->
                 cotizacionesMap[ordenId] = cot.copy(estadoAutorizacion = nuevoEstado)
             }
+            previa
         }
+        val qrPrevio = _urlsQrPorOrden.value[ordenId]
 
         if (aprobada) {
             val urlQrInmediata = RetiroQrApiService.construirUrlImagenQr(ordenId)
@@ -319,19 +347,44 @@ class OrdenesViewModel(
         }
 
         viewModelScope.launch(Dispatchers.IO) {
-            val exitoRemoto = repository.responderCotizacionRemota(
-                token = TOKEN_ACADEMICO,
+            val resultado = repository.responderCotizacionRemotaResultado(
+                token = token,
                 ordenId = ordenId,
                 nuevoEstado = nuevoEstado
             )
-            if (!exitoRemoto) {
-                repository.actualizarEstadoOrden(ordenId, nuevoEstado)
-            }
-
-            if (aprobada) {
-                val ticket = RetiroQrApiService.registrarAprobacionYGenerarTicket(ordenId)
-                val urlQr = RetiroQrApiService.construirUrlImagenQr(ordenId, ticket.tokenRetiro)
-                _urlsQrPorOrden.update { it + (ordenId to urlQr) }
+            when (resultado) {
+                is ResultadoRemoto.Exito -> {
+                    if (aprobada) {
+                        val ticket = RetiroQrApiService.registrarAprobacionYGenerarTicket(ordenId)
+                        val urlQr = RetiroQrApiService.construirUrlImagenQr(ordenId, ticket.tokenRetiro)
+                        _urlsQrPorOrden.update { it + (ordenId to urlQr) }
+                    }
+                }
+                is ResultadoRemoto.SinConexion -> {
+                    repository.actualizarEstadoOrden(ordenId, nuevoEstado)
+                    if (aprobada) {
+                        val ticket = RetiroQrApiService.registrarAprobacionYGenerarTicket(ordenId)
+                        val urlQr = RetiroQrApiService.construirUrlImagenQr(ordenId, ticket.tokenRetiro)
+                        _urlsQrPorOrden.update { it + (ordenId to urlQr) }
+                    }
+                }
+                is ResultadoRemoto.ErrorHttp -> {
+                    synchronized(cotizacionesMap) {
+                        if (cotizacionPrevia != null) {
+                            cotizacionesMap[ordenId] = cotizacionPrevia
+                        } else {
+                            cotizacionesMap.remove(ordenId)
+                        }
+                    }
+                    _urlsQrPorOrden.update { actual ->
+                        if (qrPrevio != null) actual + (ordenId to qrPrevio) else actual - ordenId
+                    }
+                    _notificacionTecnico.value = mensajeErrorHttp(
+                        accion = "responder la cotización",
+                        code = resultado.code,
+                        detalle = resultado.detalle
+                    )
+                }
             }
         }
     }
@@ -351,7 +404,29 @@ class OrdenesViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             val resultado = RetiroQrApiService.validarYConfirmarRetiroPorQr(qrContenido)
             resultado.onSuccess { ordenIdConfirmada ->
-                repository.actualizarEstadoOrden(ordenIdConfirmada, EstadoOrden.ENTREGADO.name)
+                val token = tokenSesion
+                if (token != null) {
+                    val remoto = repository.responderCotizacionRemotaResultado(
+                        token = token,
+                        ordenId = ordenIdConfirmada,
+                        nuevoEstado = EstadoOrden.ENTREGADO.name
+                    )
+                    when (remoto) {
+                        is ResultadoRemoto.Exito -> Unit
+                        is ResultadoRemoto.SinConexion -> {
+                            repository.actualizarEstadoOrden(ordenIdConfirmada, EstadoOrden.ENTREGADO.name)
+                        }
+                        is ResultadoRemoto.ErrorHttp -> {
+                            if (remoto.code == 401) {
+                                _resultadoEscaneoQr.value = "Error: Sesión expirada. Vuelve a iniciar sesión."
+                                return@onSuccess
+                            }
+                            repository.actualizarEstadoOrden(ordenIdConfirmada, EstadoOrden.ENTREGADO.name)
+                        }
+                    }
+                } else {
+                    repository.actualizarEstadoOrden(ordenIdConfirmada, EstadoOrden.ENTREGADO.name)
+                }
                 _resultadoEscaneoQr.value =
                     "Retiro aprobado con éxito para Orden #$ordenIdConfirmada (Estado: ENTREGADO)."
             }.onFailure { error ->
@@ -365,40 +440,76 @@ class OrdenesViewModel(
     }
 
     fun eliminarOrden(ordenId: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val exitoRemoto = repository.eliminarOrden(token = TOKEN_ACADEMICO, ordenId = ordenId)
-            val sigueEnRoom = runCatching {
-                repository.todasLasOrdenes.first().any { it.id == ordenId }
-            }.getOrDefault(false)
+        val token = tokenSesion ?: run {
+            _notificacionTecnico.value = "Sesión expirada. Vuelve a iniciar sesión."
+            return
+        }
 
-            // Limpia memoria, preferencias y archivos locales solo si el borrado se confirmó
-            if (exitoRemoto || !sigueEnRoom) {
-                cotizacionesMap.remove(ordenId)
-                val evidenciasEliminadas = evidenciasMap.remove(ordenId)
-                if (evidenciasEliminadas != null) {
-                    borrarArchivosLocales(evidenciasEliminadas)
-                    persistirEvidencias()
+        viewModelScope.launch(Dispatchers.IO) {
+            val resultado = repository.eliminarOrdenResultado(token = token, ordenId = ordenId)
+            val debeLimpiarLocal = resultado is ResultadoRemoto.Exito ||
+                    resultado is ResultadoRemoto.SinConexion ||
+                    (resultado is ResultadoRemoto.ErrorHttp && resultado.code == 404)
+
+            if (debeLimpiarLocal) {
+                val sigueEnRoom = runCatching {
+                    repository.todasLasOrdenes.first().any { it.id == ordenId }
+                }.getOrDefault(false)
+
+                if (!sigueEnRoom) {
+                    cotizacionesMap.remove(ordenId)
+                    val evidenciasEliminadas = evidenciasMap.remove(ordenId)
+                    if (evidenciasEliminadas != null) {
+                        borrarArchivosLocales(evidenciasEliminadas)
+                        persistirEvidencias()
+                    }
+                    _urlsQrPorOrden.update { it - ordenId }
+                    _ordenSeleccionada.update { actual ->
+                        if (actual?.id == ordenId) null else actual
+                    }
                 }
-                _urlsQrPorOrden.update { it - ordenId }
-                _ordenSeleccionada.update { actual ->
-                    if (actual?.id == ordenId) null else actual
-                }
+            } else if (resultado is ResultadoRemoto.ErrorHttp) {
+                _notificacionTecnico.value = mensajeErrorHttp(
+                    accion = "eliminar la orden",
+                    code = resultado.code,
+                    detalle = resultado.detalle
+                )
             }
         }
     }
 
     fun cambiarEstadoOrdenAdmin(ordenId: String, nuevoEstado: EstadoOrden) {
+        val token = tokenSesion ?: run {
+            _notificacionTecnico.value = "Sesión expirada. Vuelve a iniciar sesión."
+            return
+        }
+
+        val qrPrevio = _urlsQrPorOrden.value[ordenId]
         if (!estadoTieneQr(nuevoEstado)) {
             _urlsQrPorOrden.update { it - ordenId }
         }
+
         viewModelScope.launch(Dispatchers.IO) {
-            val exitoRemoto = repository.responderCotizacionRemota(
-                token = TOKEN_ACADEMICO,
+            val resultado = repository.responderCotizacionRemotaResultado(
+                token = token,
                 ordenId = ordenId,
                 nuevoEstado = nuevoEstado.name
             )
-            if (!exitoRemoto) {
-                repository.actualizarEstadoOrden(ordenId, nuevoEstado.name)
+            when (resultado) {
+                is ResultadoRemoto.Exito -> Unit
+                is ResultadoRemoto.SinConexion -> {
+                    repository.actualizarEstadoOrden(ordenId, nuevoEstado.name)
+                }
+                is ResultadoRemoto.ErrorHttp -> {
+                    if (qrPrevio != null) {
+                        _urlsQrPorOrden.update { it + (ordenId to qrPrevio) }
+                    }
+                    _notificacionTecnico.value = mensajeErrorHttp(
+                        accion = "cambiar el estado",
+                        code = resultado.code,
+                        detalle = resultado.detalle
+                    )
+                }
             }
         }
     }
@@ -418,13 +529,22 @@ class OrdenesViewModel(
         detalles: String,
         uriFoto: String? = null
     ) {
-        cotizacionesMap[ordenId] = Cotizacion(
-            id = "COT-$ordenId",
-            montoTotal = monto,
-            detalleServicios = detalles,
-            requiereAutorizacion = true,
-            estadoAutorizacion = "PENDIENTE"
-        )
+        val token = tokenSesion ?: run {
+            _notificacionTecnico.value = "Sesión expirada. Vuelve a iniciar sesión."
+            return
+        }
+
+        val cotizacionPrevia = synchronized(cotizacionesMap) {
+            val previa = cotizacionesMap[ordenId]
+            cotizacionesMap[ordenId] = Cotizacion(
+                id = "COT-$ordenId",
+                montoTotal = monto,
+                detalleServicios = detalles,
+                requiereAutorizacion = true,
+                estadoAutorizacion = "PENDIENTE"
+            )
+            previa
+        }
 
         if (!uriFoto.isNullOrBlank()) {
             val nuevaEvidencia = Evidencia(
@@ -452,27 +572,44 @@ class OrdenesViewModel(
         }
 
         viewModelScope.launch(Dispatchers.IO) {
-            val exitoRemoto = repository.enviarCotizacionTecnico(
-                token = TOKEN_ACADEMICO,
+            val resultado = repository.enviarCotizacionTecnicoResultado(
+                token = token,
                 ordenId = ordenId,
                 diagnostico = diagnostico,
                 montoTotal = monto,
                 detallesServicios = detalles
             )
-            if (!exitoRemoto) {
-                val actual = _ordenes.value.find { it.id == ordenId }
-                if (actual != null) {
-                    repository.guardarOrdenLocal(
-                        OrdenEntity(
-                            id = actual.id,
-                            equipoId = actual.equipoId,
-                            clienteId = actual.clienteId,
-                            fechaIngreso = actual.fechaIngreso,
-                            estado = "COTIZADO_PENDIENTE",
-                            diagnostico = diagnostico,
-                            montoCotizacion = monto,
-                            detalleCotizacion = detalles
+            when (resultado) {
+                is ResultadoRemoto.Exito -> Unit
+                is ResultadoRemoto.SinConexion -> {
+                    val actual = _ordenes.value.find { it.id == ordenId }
+                    if (actual != null) {
+                        repository.guardarOrdenLocal(
+                            OrdenEntity(
+                                id = actual.id,
+                                equipoId = actual.equipoId,
+                                clienteId = actual.clienteId,
+                                fechaIngreso = actual.fechaIngreso,
+                                estado = "COTIZADO_PENDIENTE",
+                                diagnostico = diagnostico,
+                                montoCotizacion = monto,
+                                detalleCotizacion = detalles
+                            )
                         )
+                    }
+                }
+                is ResultadoRemoto.ErrorHttp -> {
+                    synchronized(cotizacionesMap) {
+                        if (cotizacionPrevia != null) {
+                            cotizacionesMap[ordenId] = cotizacionPrevia
+                        } else {
+                            cotizacionesMap.remove(ordenId)
+                        }
+                    }
+                    _notificacionTecnico.value = mensajeErrorHttp(
+                        accion = "enviar la cotización",
+                        code = resultado.code,
+                        detalle = resultado.detalle
                     )
                 }
             }
@@ -504,6 +641,5 @@ class OrdenesViewModel(
     private companion object {
         const val KEY_SEMILLAS_INSERTADAS = "semillas_insertadas"
         const val KEY_EVIDENCIAS_JSON = "evidencias_por_orden_json"
-        const val TOKEN_ACADEMICO = "token-academico-simulacion"
     }
 }

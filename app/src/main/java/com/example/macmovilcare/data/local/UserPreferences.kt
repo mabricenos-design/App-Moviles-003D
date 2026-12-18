@@ -37,6 +37,9 @@ class UserPreferences(private val context: Context) {
         val KEY_TELEFONO = stringPreferencesKey("usuario_telefono")
         val KEY_EMPRESA = stringPreferencesKey("usuario_empresa")
         val KEY_CUENTAS_JSON = stringPreferencesKey("cuentas_locales_json")
+
+        // Dentro de companion object:
+        val KEY_TOKEN = stringPreferencesKey("jwt_token")
     }
 
     val usuarioRol: Flow<String?> = context.dataStore.data.map { preferences ->
@@ -54,7 +57,7 @@ class UserPreferences(private val context: Context) {
         }
     }
 
-    suspend fun guardarSesionCompleta(usuario: Usuario) {
+    suspend fun guardarSesionCompleta(usuario: Usuario, token: String? = null) {
         context.dataStore.edit { preferences ->
             preferences[KEY_USUARIO_ID] = usuario.id
             preferences[KEY_ROL] = usuario.rol.name
@@ -70,7 +73,16 @@ class UserPreferences(private val context: Context) {
             } else {
                 preferences[KEY_EMPRESA] = usuario.empresa
             }
+            if (token.isNullOrBlank()) {
+                preferences.remove(KEY_TOKEN)
+            } else {
+                preferences[KEY_TOKEN] = token
+            }
         }
+    }
+
+    suspend fun obtenerToken(): String? {
+        return context.dataStore.data.first()[KEY_TOKEN]
     }
 
     suspend fun guardarCuentas(cuentas: List<CuentaLocal>) {
@@ -97,6 +109,7 @@ class UserPreferences(private val context: Context) {
             preferences.remove(KEY_CORREO)
             preferences.remove(KEY_TELEFONO)
             preferences.remove(KEY_EMPRESA)
+            preferences.remove(KEY_TOKEN)
         }
     }
 }

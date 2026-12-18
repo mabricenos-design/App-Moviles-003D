@@ -49,6 +49,7 @@ fun AppNavigation(
     val rolActivo by authViewModel.rolActivo.collectAsState()
     val usuarioActual by authViewModel.usuarioActual.collectAsState()
     val esSesionGoogle by authViewModel.esSesionGoogle.collectAsState()
+    val tokenSesion by authViewModel.tokenSesion.collectAsState()
 
     val ordenes by ordenesViewModel.ordenes.collectAsState()
     val mensajeNotificacion by ordenesViewModel.notificacionTecnico.collectAsState()
@@ -65,6 +66,13 @@ fun AppNavigation(
         usuarioActual?.nombre?.let { nombreUsuarioActual = it }
     }
 
+    LaunchedEffect(tokenSesion) {
+        ordenesViewModel.actualizarToken(tokenSesion)
+        if (!tokenSesion.isNullOrBlank()) {
+            ordenesViewModel.sincronizarDesdeServidor()
+        }
+    }
+
     MCmovilCareTheme(config = configActual) {
         NavHost(
             navController = navController,
@@ -77,6 +85,7 @@ fun AppNavigation(
                     onClaveChange = { authViewModel.onClaveChange(it) },
                     onValidarLogin = {
                         authViewModel.validarYEntrar { _, nombreExtraido ->
+                            ordenesViewModel.actualizarToken(authViewModel.tokenSesion.value)
                             nombreUsuarioActual = nombreExtraido
                             navController.navigate("home") {
                                 popUpTo("login") { inclusive = true }
@@ -93,6 +102,7 @@ fun AppNavigation(
                                         nombre = resultado.nombre,
                                         idToken = resultado.idToken
                                     ) { _, nombreExtraido ->
+                                        ordenesViewModel.actualizarToken(authViewModel.tokenSesion.value)
                                         nombreUsuarioActual = nombreExtraido
                                         navController.navigate("home") {
                                             popUpTo("login") { inclusive = true }
@@ -131,6 +141,7 @@ fun AppNavigation(
                     onConfirmarClaveChange = { authViewModel.onRegistroConfirmarClaveChange(it) },
                     onRegistrar = {
                         authViewModel.registrarUsuario { _, nombreCreado ->
+                            ordenesViewModel.actualizarToken(authViewModel.tokenSesion.value)
                             nombreUsuarioActual = nombreCreado
                             navController.navigate("home") {
                                 popUpTo("login") { inclusive = true }
@@ -198,6 +209,7 @@ fun AppNavigation(
                     onCerrarSesion = {
                         val eraGoogle = esSesionGoogle
                         mostrarEditarPerfil = false
+                        ordenesViewModel.actualizarToken(null)
                         authViewModel.cerrarSesion()
                         if (eraGoogle) {
                             scope.launch {
@@ -217,7 +229,10 @@ fun AppNavigation(
                     onEquipoIdChange = { solicitudViewModel.onEquipoIdChange(it) },
                     onDescripcionChange = { solicitudViewModel.onDescripcionChange(it) },
                     onEnviarSolicitud = {
-                        solicitudViewModel.enviarSolicitud { equipoId, descripcion ->
+                        solicitudViewModel.enviarSolicitud(
+                            token = tokenSesion.orEmpty(),
+                            clienteId = usuarioActual?.id ?: "CLI-01"
+                        ) { equipoId, descripcion ->
                             ordenesViewModel.dispararNotificacionNuevaSolicitud(equipoId, descripcion)
                             navController.popBackStack()
                         }

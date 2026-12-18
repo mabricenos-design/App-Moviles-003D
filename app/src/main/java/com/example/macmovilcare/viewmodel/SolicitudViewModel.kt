@@ -7,6 +7,7 @@ import com.example.macmovilcare.data.local.AppDatabase
 import com.example.macmovilcare.data.local.entity.OrdenEntity
 import com.example.macmovilcare.data.remote.RetrofitClient
 import com.example.macmovilcare.data.repository.MCmovilRepository
+import com.example.macmovilcare.data.repository.ResultadoRemoto
 import com.example.macmovilcare.model.SolicitudErrores
 import com.example.macmovilcare.model.SolicitudUiState
 import kotlinx.coroutines.Dispatchers
@@ -56,7 +57,7 @@ class SolicitudViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun enviarSolicitud(
-        token: String = "token-academico-simulacion",
+        token: String = "",
         clienteId: String = "CLI-01",
         onExito: (String, String) -> Unit = { _, _ -> }
     ) {
@@ -78,17 +79,24 @@ class SolicitudViewModel(application: Application) : AndroidViewModel(applicatio
             return
         }
 
+        if (token.isBlank()) {
+            _uiState.update {
+                it.copy(mensajeExito = "Sesión expirada o no iniciada. Vuelve a iniciar sesión.")
+            }
+            return
+        }
+
         viewModelScope.launch {
             _uiState.update { it.copy(cargando = true, mensajeExito = null) }
             try {
-                val exitoRemoto = withContext(Dispatchers.IO) {
-                    val enviado = repository.enviarNuevaSolicitud(
+                val resultado = withContext(Dispatchers.IO) {
+                    val resp = repository.enviarNuevaSolicitudResultado(
                         token = token,
                         equipoId = equipoId,
                         descripcionProblema = descripcion,
                         clienteId = clienteId
                     )
-                    if (!enviado) {
+                    if (resp is ResultadoRemoto.SinConexion) {
                         val nuevoId = UUID.randomUUID().toString().replace("-", "").take(6).uppercase()
                         val fechaActual = SimpleDateFormat("dd-MM-yyyy", Locale.getDefault()).format(Date())
                         repository.guardarOrdenLocal(
@@ -102,21 +110,39 @@ class SolicitudViewModel(application: Application) : AndroidViewModel(applicatio
                             )
                         )
                     }
-                    enviado
+                    resp
                 }
 
-                _uiState.update {
-                    it.copy(
-                        equipoId = "",
-                        descripcionProblema = "",
-                        mensajeExito = if (exitoRemoto) {
-                            "Solicitud enviada y sincronizada con taller."
-                        } else {
-                            "Sin conexión: solicitud guardada localmente en el equipo."
+                when (resultado) {
+                    is ResultadoRemoto.Exito -> {
+                        _uiState.update {
+                            it.copy(
+                                equipoId = "",
+                                descripcionProblema = "",
+                                mensajeExito = "Solicitud enviada y sincronizada con taller."
+                            )
                         }
-                    )
+                        onExito(equipoId, descripcion)
+                    }
+                    is ResultadoRemoto.SinConexion -> {
+                        _uiState.update {
+                            it.copy(
+                                equipoId = "",
+                                descripcionProblema = "",
+                                mensajeExito = "Sin conexión: solicitud guardada localmente en el equipo."
+                            )
+                        }
+                        onExito(equipoId, descripcion)
+                    }
+                    is ResultadoRemoto.ErrorHttp -> {
+                        val msg = if (resultado.code == 401) {
+                            "Sesión expirada. Vuelve a iniciar sesión."
+                        } else {
+                            "No se pudo enviar la solicitud: ${resultado.detalle}"
+                        }
+                        _uiState.update { it.copy(mensajeExito = msg) }
+                    }
                 }
-                onExito(equipoId, descripcion)
             } finally {
                 _uiState.update { it.copy(cargando = false) }
             }

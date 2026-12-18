@@ -24,6 +24,9 @@ interface ApiService {
     @POST("auth/registro")
     suspend fun registro(@Body request: RegistroRequest): Response<LoginResponse>
 
+    @POST("auth/google")
+    suspend fun loginGoogle(@Body request: GoogleLoginRequest): Response<LoginResponse>
+
     @POST("auth/recuperar-clave/codigo")
     suspend fun solicitarCodigoRecuperacion(@Body request: SolicitarCodigoRequest): Response<MensajeResponse>
 

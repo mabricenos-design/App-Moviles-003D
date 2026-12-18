@@ -4,17 +4,52 @@ import com.example.macmovilcare.data.local.dao.OrdenesDao
 import com.example.macmovilcare.data.local.entity.OrdenEntity
 import com.example.macmovilcare.data.remote.ApiService
 import com.example.macmovilcare.data.remote.dto.*
+import com.google.gson.Gson
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import retrofit2.Response
 import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+sealed class ResultadoRemoto {
+    data object Exito : ResultadoRemoto()
+    data object SinConexion : ResultadoRemoto()
+    data class ErrorHttp(val code: Int, val detalle: String) : ResultadoRemoto()
+}
 
 class MCmovilRepository(
     private val ordenDao: OrdenesDao,
     private val apiService: ApiService
 ) {
 
+    private val gson = Gson()
+
+    private data class ErrorApiDto(
+        val detail: String? = null,
+        val mensaje: String? = null
+    )
+
     val todasLasOrdenes: Flow<List<OrdenEntity>> = ordenDao.obtenerTodasLasOrdenes()
+
+    private fun extraerDetalleError(response: Response<*>, fallback: String): String {
+        val raw = runCatching { response.errorBody()?.string().orEmpty() }.getOrDefault("")
+        if (raw.isBlank()) return fallback
+        return runCatching {
+            val dto = gson.fromJson(raw, ErrorApiDto::class.java)
+            val detail = dto?.detail
+            val mensaje = dto?.mensaje
+            when {
+                !detail.isNullOrBlank() -> detail
+                !mensaje.isNullOrBlank() -> mensaje
+                else -> fallback
+            }
+        }.getOrDefault(fallback)
+    }
+
+    private fun leerCodigo(response: Response<*>): Int =
+        runCatching { response.code() }.getOrDefault(0)
 
     suspend fun sincronizarOrdenes() {
         try {
@@ -47,42 +82,54 @@ class MCmovilRepository(
         ordenDao.actualizarEstado(ordenId, nuevoEstado.uppercase())
     }
 
-    suspend fun eliminarOrden(token: String, ordenId: String): Boolean {
-        var eliminarLocal = false
-        var exitoRemoto = false
-        try {
+    suspend fun eliminarOrdenResultado(token: String, ordenId: String): ResultadoRemoto {
+        return try {
             val response = apiService.eliminarOrden("Bearer $token", ordenId)
-            exitoRemoto = response.isSuccessful
-            eliminarLocal = response.isSuccessful || response.code() == 404
+            val code = leerCodigo(response)
+            when {
+                response.isSuccessful -> {
+                    ordenDao.eliminarOrden(ordenId)
+                    ResultadoRemoto.Exito
+                }
+                code == 404 -> {
+                    ordenDao.eliminarOrden(ordenId)
+                    ResultadoRemoto.ErrorHttp(
+                        code = 404,
+                        detalle = extraerDetalleError(response, "Orden no encontrada en el servidor")
+                    )
+                }
+                else -> ResultadoRemoto.ErrorHttp(
+                    code = code,
+                    detalle = extraerDetalleError(response, "No se pudo eliminar la orden")
+                )
+            }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: IOException) {
+        } catch (_: IOException) {
             // Sin conexión: permite borrado local en modo offline
-            eliminarLocal = true
+            ordenDao.eliminarOrden(ordenId)
+            ResultadoRemoto.SinConexion
         } catch (e: Exception) {
             e.printStackTrace()
-            eliminarLocal = false
+            ResultadoRemoto.ErrorHttp(0, e.localizedMessage ?: "Error inesperado al eliminar")
         }
-        if (eliminarLocal) {
-            ordenDao.eliminarOrden(ordenId)
-        }
-        return exitoRemoto
     }
+
+    suspend fun eliminarOrden(token: String, ordenId: String): Boolean =
+        eliminarOrdenResultado(token, ordenId) is ResultadoRemoto.Exito
 
     suspend fun login(correo: String, clave: String): Response<LoginResponse> {
         return apiService.login(LoginRequest(correo = correo, clave = clave))
     }
 
-    suspend fun enviarNuevaSolicitud(
+    suspend fun enviarNuevaSolicitudResultado(
         token: String,
         equipoId: String,
         descripcionProblema: String,
         clienteId: String = "CLI-01"
-    ): Boolean {
+    ): ResultadoRemoto {
         return try {
-            val fechaActual = java.text.SimpleDateFormat("dd-MM-yyyy", java.util.Locale.getDefault())
-                .format(java.util.Date())
-
+            val fechaActual = SimpleDateFormat("dd-MM-yyyy", Locale.getDefault()).format(Date())
             val request = NuevaSolicitudRequest(
                 equipoId = equipoId.trim(),
                 clienteId = clienteId,
@@ -106,23 +153,40 @@ class MCmovilRepository(
                         detalleCotizacion = dto.detalleServicios?.takeIf { it.isNotBlank() }
                     )
                 )
-                true
+                ResultadoRemoto.Exito
             } else {
-                false
+                ResultadoRemoto.ErrorHttp(
+                    code = leerCodigo(response),
+                    detalle = extraerDetalleError(response, "No se pudo crear la solicitud")
+                )
             }
         } catch (e: CancellationException) {
             throw e
+        } catch (_: IOException) {
+            ResultadoRemoto.SinConexion
         } catch (e: Exception) {
             e.printStackTrace()
-            false
+            ResultadoRemoto.ErrorHttp(0, e.localizedMessage ?: "Error inesperado al enviar la solicitud")
         }
     }
 
-    suspend fun responderCotizacionRemota(
+    suspend fun enviarNuevaSolicitud(
+        token: String,
+        equipoId: String,
+        descripcionProblema: String,
+        clienteId: String = "CLI-01"
+    ): Boolean = enviarNuevaSolicitudResultado(
+        token = token,
+        equipoId = equipoId,
+        descripcionProblema = descripcionProblema,
+        clienteId = clienteId
+    ) is ResultadoRemoto.Exito
+
+    suspend fun responderCotizacionRemotaResultado(
         token: String,
         ordenId: String,
         nuevoEstado: String
-    ): Boolean {
+    ): ResultadoRemoto {
         return try {
             val request = ActualizarEstadoRequest(nuevoEstado = nuevoEstado.uppercase())
             val response = apiService.actualizarEstadoOrden("Bearer $token", ordenId, request)
@@ -133,25 +197,40 @@ class MCmovilRepository(
                     ?.takeIf { it.isNotBlank() }
                     ?: nuevoEstado.uppercase()
                 ordenDao.actualizarEstado(ordenId, estadoConfirmado)
-                true
+                ResultadoRemoto.Exito
             } else {
-                false
+                ResultadoRemoto.ErrorHttp(
+                    code = leerCodigo(response),
+                    detalle = extraerDetalleError(response, "No se pudo actualizar el estado")
+                )
             }
         } catch (e: CancellationException) {
             throw e
+        } catch (_: IOException) {
+            ResultadoRemoto.SinConexion
         } catch (e: Exception) {
             e.printStackTrace()
-            false
+            ResultadoRemoto.ErrorHttp(0, e.localizedMessage ?: "Error inesperado al actualizar estado")
         }
     }
 
-    suspend fun enviarCotizacionTecnico(
+    suspend fun responderCotizacionRemota(
+        token: String,
+        ordenId: String,
+        nuevoEstado: String
+    ): Boolean = responderCotizacionRemotaResultado(
+        token = token,
+        ordenId = ordenId,
+        nuevoEstado = nuevoEstado
+    ) is ResultadoRemoto.Exito
+
+    suspend fun enviarCotizacionTecnicoResultado(
         token: String,
         ordenId: String,
         diagnostico: String,
         montoTotal: Double,
         detallesServicios: String
-    ): Boolean {
+    ): ResultadoRemoto {
         return try {
             val request = NuevaCotizacionRequest(
                 diagnostico = diagnostico.trim(),
@@ -174,15 +253,34 @@ class MCmovilRepository(
                         detalleCotizacion = dto.detalleServicios?.takeIf { it.isNotBlank() } ?: detallesServicios.trim()
                     )
                 )
-                true
+                ResultadoRemoto.Exito
             } else {
-                false
+                ResultadoRemoto.ErrorHttp(
+                    code = leerCodigo(response),
+                    detalle = extraerDetalleError(response, "No se pudo enviar la cotización")
+                )
             }
         } catch (e: CancellationException) {
             throw e
+        } catch (_: IOException) {
+            ResultadoRemoto.SinConexion
         } catch (e: Exception) {
             e.printStackTrace()
-            false
+            ResultadoRemoto.ErrorHttp(0, e.localizedMessage ?: "Error inesperado al enviar cotización")
         }
     }
+
+    suspend fun enviarCotizacionTecnico(
+        token: String,
+        ordenId: String,
+        diagnostico: String,
+        montoTotal: Double,
+        detallesServicios: String
+    ): Boolean = enviarCotizacionTecnicoResultado(
+        token = token,
+        ordenId = ordenId,
+        diagnostico = diagnostico,
+        montoTotal = montoTotal,
+        detallesServicios = detallesServicios
+    ) is ResultadoRemoto.Exito
 }
