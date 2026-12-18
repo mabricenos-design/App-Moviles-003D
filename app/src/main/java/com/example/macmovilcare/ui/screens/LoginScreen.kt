@@ -1,6 +1,7 @@
 package com.example.macmovilcare.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -18,13 +19,18 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.macmovilcare.model.LoginUiState
@@ -41,10 +47,12 @@ fun LoginScreen(
     state: LoginUiState,
     onCorreoChange: (String) -> Unit,
     onClaveChange: (String) -> Unit,
-    onValidarLogin: () -> Unit
+    onValidarLogin: () -> Unit,
+    onLoginGoogleClick: () -> Unit = {}
 ) {
     var claveVisible by remember { mutableStateOf(false) }
-    val mensajeError = state.errores.correo ?: state.errores.clave
+    val mensajeError = state.errores.correo ?: state.errores.clave ?: state.errorGoogle
+    val ocupado = state.cargando || state.cargandoGoogle
 
     Box(
         modifier = Modifier
@@ -226,7 +234,7 @@ fun LoginScreen(
 
                     Button(
                         onClick = onValidarLogin,
-                        enabled = !state.cargando,
+                        enabled = !ocupado,
                         shape = RoundedCornerShape(14.dp),
                         contentPadding = PaddingValues(0.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
@@ -255,8 +263,140 @@ fun LoginScreen(
                             )
                         }
                     }
+
+                    Spacer(modifier = Modifier.height(18.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        HorizontalDivider(
+                            modifier = Modifier.weight(1f),
+                            color = GrisBorde
+                        )
+                        Text(
+                            text = "o continúa con",
+                            fontSize = 12.sp,
+                            color = TextoSecundario,
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.weight(1f),
+                            color = GrisBorde
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(18.dp))
+
+                    OutlinedButton(
+                        onClick = onLoginGoogleClick,
+                        enabled = !ocupado,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color.White,
+                            contentColor = Color(0xFF1F2937),
+                            disabledContainerColor = Color.White.copy(alpha = 0.7f),
+                            disabledContentColor = Color(0xFF6B7280)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                    ) {
+                        if (state.cargandoGoogle) {
+                            CircularProgressIndicator(
+                                color = Color(0xFF4285F4),
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = "Conectando con Google...",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        } else {
+                            GoogleLogoIcon(modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = "Continuar con Google",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Text(
+                        text = "Al entrar con Google podrás elegir tu rol desde la tuerca de configuración.",
+                        fontSize = 11.sp,
+                        color = TextoSecundario,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun GoogleLogoIcon(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val strokeWidth = size.width * 0.19f
+        val pad = strokeWidth / 2f
+        val diameter = size.width - strokeWidth
+        val arcTopLeft = Offset(pad, pad)
+        val arcSize = Size(diameter, diameter)
+        val arcStyle = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
+
+        // Rojo (superior)
+        drawArc(
+            color = Color(0xFFEA4335),
+            startAngle = 205f,
+            sweepAngle = 115f,
+            useCenter = false,
+            topLeft = arcTopLeft,
+            size = arcSize,
+            style = arcStyle
+        )
+        // Amarillo (izquierda)
+        drawArc(
+            color = Color(0xFFFBBC05),
+            startAngle = 145f,
+            sweepAngle = 62f,
+            useCenter = false,
+            topLeft = arcTopLeft,
+            size = arcSize,
+            style = arcStyle
+        )
+        // Verde (inferior)
+        drawArc(
+            color = Color(0xFF34A853),
+            startAngle = 40f,
+            sweepAngle = 107f,
+            useCenter = false,
+            topLeft = arcTopLeft,
+            size = arcSize,
+            style = arcStyle
+        )
+        // Azul (derecha)
+        drawArc(
+            color = Color(0xFF4285F4),
+            startAngle = -6f,
+            sweepAngle = 48f,
+            useCenter = false,
+            topLeft = arcTopLeft,
+            size = arcSize,
+            style = arcStyle
+        )
+        // Barra horizontal azul
+        drawLine(
+            color = Color(0xFF4285F4),
+            start = Offset(center.x, center.y),
+            end = Offset(size.width - size.width * 0.01f, center.y),
+            strokeWidth = strokeWidth,
+            cap = StrokeCap.Butt
+        )
     }
 }

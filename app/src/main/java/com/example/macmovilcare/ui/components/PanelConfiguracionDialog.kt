@@ -27,12 +27,20 @@ import com.example.macmovilcare.model.*
 import com.example.macmovilcare.ui.theme.LocalAppColors
 import com.example.macmovilcare.ui.theme.LocalAppStrings
 
+private data class OpcionRolUi(
+    val rol: RolUsuario,
+    val titulo: String,
+    val descripcion: String,
+    val icono: ImageVector
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PanelConfiguracionDialog(
     nombreUsuario: String,
     rolUsuario: RolUsuario,
     config: ConfiguracionApp,
+    onCambiarRol: (RolUsuario) -> Unit = {},
     onCambiarIdioma: (IdiomaApp) -> Unit,
     onCambiarTema: (TemaApariencia) -> Unit,
     onCambiarEscalaTexto: (EscalaTexto) -> Unit,
@@ -94,7 +102,7 @@ fun PanelConfiguracionDialog(
                             )
                         }
                         Spacer(modifier = Modifier.width(12.dp))
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = nombreUsuario,
@@ -102,7 +110,8 @@ fun PanelConfiguracionDialog(
                                     fontWeight = FontWeight.Bold,
                                     color = colors.textoOscuro,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Surface(
@@ -139,7 +148,7 @@ fun PanelConfiguracionDialog(
 
                 HorizontalDivider(color = colors.borde)
 
-                // Contenido con scroll fluido (nunca corta textos ni elementos al agrandar fuente)
+                // Contenido con scroll fluido
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -147,6 +156,110 @@ fun PanelConfiguracionDialog(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
+                    // ==========================================
+                    // 0. TIPO DE CUENTA / ROL ACTIVO
+                    // ==========================================
+                    SeccionConfigCard(
+                        titulo = strings.seccionTipoUsuario,
+                        icono = Icons.Rounded.ManageAccounts,
+                        altoContraste = config.altoContraste
+                    ) {
+                        Text(
+                            text = strings.subtituloTipoUsuario,
+                            fontSize = 12.sp,
+                            fontWeight = pesoNormal,
+                            color = colors.textoSecundario
+                        )
+
+                        val opcionesRol = listOf(
+                            OpcionRolUi(
+                                rol = RolUsuario.CLIENTE,
+                                titulo = strings.rolCliente,
+                                descripcion = strings.rolClienteDesc,
+                                icono = Icons.Rounded.Person
+                            ),
+                            OpcionRolUi(
+                                rol = RolUsuario.TECNICO,
+                                titulo = strings.rolTecnico,
+                                descripcion = strings.rolTecnicoDesc,
+                                icono = Icons.Rounded.Build
+                            ),
+                            OpcionRolUi(
+                                rol = RolUsuario.ADMINISTRADOR,
+                                titulo = strings.rolAdministrador,
+                                descripcion = strings.rolAdminDesc,
+                                icono = Icons.Rounded.AdminPanelSettings
+                            )
+                        )
+
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            opcionesRol.forEach { opcion ->
+                                val seleccionado = rolUsuario == opcion.rol
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { onCambiarRol(opcion.rol) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (seleccionado) colors.azulContenedor else colors.fondo,
+                                    border = BorderStroke(
+                                        width = if (seleccionado || config.altoContraste) 1.5.dp else 1.dp,
+                                        color = if (seleccionado) colors.azulVariante else colors.borde
+                                    )
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(32.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        if (seleccionado) colors.azulVariante
+                                                        else colors.superficie
+                                                    ),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = opcion.icono,
+                                                    contentDescription = null,
+                                                    tint = if (seleccionado) Color.White else colors.azulVariante,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.width(12.dp))
+                                            Column {
+                                                Text(
+                                                    text = opcion.titulo,
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = colors.textoOscuro
+                                                )
+                                                Text(
+                                                    text = opcion.descripcion,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = pesoNormal,
+                                                    color = colors.textoSecundario
+                                                )
+                                            }
+                                        }
+                                        RadioButton(
+                                            selected = seleccionado,
+                                            onClick = { onCambiarRol(opcion.rol) },
+                                            colors = RadioButtonDefaults.colors(selectedColor = colors.azulVariante)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // ==========================================
                     // 1. IDIOMA DE LA APLICACIÓN
                     // ==========================================

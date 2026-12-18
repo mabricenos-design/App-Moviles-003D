@@ -1,12 +1,15 @@
 package com.example.macmovilcare.navigation
 
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.macmovilcare.data.auth.GoogleAuthHelper
+import com.example.macmovilcare.data.auth.GoogleAuthResult
 import com.example.macmovilcare.ui.screens.CrearSolicitudScreen
 import com.example.macmovilcare.ui.screens.DetalleOrdenScreen
 import com.example.macmovilcare.ui.screens.HomeScreen
@@ -16,6 +19,7 @@ import com.example.macmovilcare.viewmodel.AuthViewModel
 import com.example.macmovilcare.viewmodel.ConfiguracionViewModel
 import com.example.macmovilcare.viewmodel.OrdenesViewModel
 import com.example.macmovilcare.viewmodel.SolicitudViewModel
+import kotlinx.coroutines.launch
 
 @Composable
 fun AppNavigation(
@@ -26,11 +30,14 @@ fun AppNavigation(
     configViewModel: ConfiguracionViewModel = viewModel()
 ) {
     val navController = rememberNavController()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     val configActual by configViewModel.config.collectAsState()
 
     val loginState by authViewModel.uiState.collectAsState()
     val rolActivo by authViewModel.rolActivo.collectAsState()
+    val esSesionGoogle by authViewModel.esSesionGoogle.collectAsState()
 
     val ordenes by ordenesViewModel.ordenes.collectAsState()
     val mensajeNotificacion by ordenesViewModel.notificacionTecnico.collectAsState()
@@ -59,6 +66,31 @@ fun AppNavigation(
                                 popUpTo("login") { inclusive = true }
                             }
                         }
+                    },
+                    onLoginGoogleClick = {
+                        authViewModel.setCargandoGoogle(true)
+                        scope.launch {
+                            when (val resultado = GoogleAuthHelper.iniciarSesion(context)) {
+                                is GoogleAuthResult.Exito -> {
+                                    authViewModel.completarLoginGoogle(
+                                        correo = resultado.correo,
+                                        nombre = resultado.nombre,
+                                        idToken = resultado.idToken
+                                    ) { _, nombreExtraido ->
+                                        nombreUsuarioActual = nombreExtraido
+                                        navController.navigate("home") {
+                                            popUpTo("login") { inclusive = true }
+                                        }
+                                    }
+                                }
+                                is GoogleAuthResult.Cancelado -> {
+                                    authViewModel.setCargandoGoogle(false)
+                                }
+                                is GoogleAuthResult.Error -> {
+                                    authViewModel.setErrorGoogle(resultado.mensaje)
+                                }
+                            }
+                        }
                     }
                 )
             }
@@ -72,6 +104,7 @@ fun AppNavigation(
                     mensajeNotificacion = mensajeNotificacion,
                     resultadoEscaneoQr = resultadoEscaneoQr,
                     configActual = configActual,
+                    onCambiarRol = { nuevoRol -> authViewModel.cambiarRolActivo(nuevoRol) },
                     onCambiarIdioma = { configViewModel.cambiarIdioma(it) },
                     onCambiarTema = { configViewModel.cambiarTema(it) },
                     onCambiarEscalaTexto = { configViewModel.cambiarEscalaTexto(it) },
@@ -100,7 +133,13 @@ fun AppNavigation(
                         ordenesViewModel.eliminarOrden(ordenId)
                     },
                     onCerrarSesion = {
-                        authViewModel.onClaveChange("")
+                        val eraGoogle = esSesionGoogle
+                        authViewModel.cerrarSesion()
+                        if (eraGoogle) {
+                            scope.launch {
+                                GoogleAuthHelper.cerrarSesion(context)
+                            }
+                        }
                         navController.navigate("login") {
                             popUpTo("home") { inclusive = true }
                         }

@@ -88,6 +88,11 @@ data class AppStrings(
     // Panel de Configuración
     val configTitulo: String,
     val configSubtitulo: String,
+    val seccionTipoUsuario: String,
+    val subtituloTipoUsuario: String,
+    val rolClienteDesc: String,
+    val rolTecnicoDesc: String,
+    val rolAdminDesc: String,
     val seccionIdioma: String,
     val seccionApariencia: String,
     val temaPredeterminado: String,
@@ -144,7 +149,7 @@ data class AppStrings(
 
 val StringsEspanol = AppStrings(
     bienvenido = "Bienvenido",
-    configurarPerfilHint = "Configurar perfil, idioma y accesibilidad",
+    configurarPerfilHint = "Configuración y tipo de usuario",
     cerrarSesion = "Cerrar sesión",
     rolCliente = "Cliente",
     rolTecnico = "Técnico",
@@ -219,7 +224,12 @@ val StringsEspanol = AppStrings(
     btnSiEliminar = "Sí, eliminar",
 
     configTitulo = "Preferencias de Perfil",
-    configSubtitulo = "Personaliza el idioma, apariencia y accesibilidad",
+    configSubtitulo = "Cambia el tipo de cuenta, idioma, apariencia y accesibilidad",
+    seccionTipoUsuario = "Tipo de cuenta / Rol activo",
+    subtituloTipoUsuario = "Selecciona la vista entre Cliente, Técnico y Administrador",
+    rolClienteDesc = "Solicitar reparaciones y aprobar cotizaciones",
+    rolTecnicoDesc = "Diagnosticar equipos, cotizar y escanear QR",
+    rolAdminDesc = "Panel global, KPIs y gestión de órdenes",
     seccionIdioma = "Idioma de la aplicación",
     seccionApariencia = "Apariencia",
     temaPredeterminado = "Predeterminado",
@@ -255,7 +265,7 @@ val StringsEspanol = AppStrings(
 
 val StringsEnglish = AppStrings(
     bienvenido = "Welcome",
-    configurarPerfilHint = "Configure profile, language & accessibility",
+    configurarPerfilHint = "Settings and account role",
     cerrarSesion = "Sign out",
     rolCliente = "Client",
     rolTecnico = "Technician",
@@ -330,7 +340,12 @@ val StringsEnglish = AppStrings(
     btnSiEliminar = "Yes, delete",
 
     configTitulo = "Profile Preferences",
-    configSubtitulo = "Customize language, appearance, and accessibility",
+    configSubtitulo = "Switch account type, language, appearance, and accessibility",
+    seccionTipoUsuario = "Account Type / Active Role",
+    subtituloTipoUsuario = "Switch view between Client, Technician, and Administrator",
+    rolClienteDesc = "Request repairs and approve quotes",
+    rolTecnicoDesc = "Diagnose devices, quote, and scan QR",
+    rolAdminDesc = "Global dashboard, KPIs, and order management",
     seccionIdioma = "App Language",
     seccionApariencia = "Appearance",
     temaPredeterminado = "Default",

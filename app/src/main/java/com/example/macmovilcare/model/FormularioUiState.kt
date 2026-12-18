@@ -4,6 +4,8 @@ data class LoginUiState(
     val correo: String = "",
     val clave: String = "",
     val cargando: Boolean = false,
+    val cargandoGoogle: Boolean = false,
+    val errorGoogle: String? = null,
     val errores: LoginErrores = LoginErrores()
 )
 

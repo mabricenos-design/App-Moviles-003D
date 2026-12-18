@@ -45,6 +45,7 @@ fun HomeScreen(
     mensajeNotificacion: String? = null,
     resultadoEscaneoQr: String? = null,
     configActual: ConfiguracionApp = ConfiguracionApp(),
+    onCambiarRol: (RolUsuario) -> Unit = {},
     onCambiarIdioma: (IdiomaApp) -> Unit = {},
     onCambiarTema: (TemaApariencia) -> Unit = {},
     onCambiarEscalaTexto: (EscalaTexto) -> Unit = {},
@@ -76,6 +77,7 @@ fun HomeScreen(
             nombreUsuario = nombreUsuario,
             rolUsuario = rolUsuario,
             config = configActual,
+            onCambiarRol = onCambiarRol,
             onCambiarIdioma = onCambiarIdioma,
             onCambiarTema = onCambiarTema,
             onCambiarEscalaTexto = onCambiarEscalaTexto,
@@ -231,7 +233,7 @@ fun HomeScreen(
                         }
                     },
                     actions = {
-                        // Chip interactivo de Perfil: abre el Panel de Idioma, Apariencia y Accesibilidad
+                        // Chip compacto de usuario (también abre el panel de configuración)
                         Surface(
                             shape = RoundedCornerShape(50),
                             color = colors.chipPerfilFondo,
@@ -240,13 +242,13 @@ fun HomeScreen(
                                 color = Color(0xFF7CE8E2).copy(alpha = 0.7f)
                             ),
                             modifier = Modifier
-                                .padding(end = 4.dp)
+                                .padding(end = 2.dp)
                                 .clip(RoundedCornerShape(50))
                                 .clickable { mostrarPanelPerfil = true }
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Person,
@@ -254,23 +256,27 @@ fun HomeScreen(
                                     tint = Color(0xFF7CE8E2),
                                     modifier = Modifier.size(15.dp)
                                 )
-                                Spacer(modifier = Modifier.width(5.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = "${strings.bienvenido}, $nombreUsuario",
+                                    text = nombreUsuario,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF7CE8E2),
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Icon(
-                                    imageVector = Icons.Rounded.Tune,
-                                    contentDescription = strings.configurarPerfilHint,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(14.dp)
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.widthIn(max = 95.dp)
                                 )
                             }
+                        }
+
+                        // Tuerca de configuración (selección de rol, idioma, apariencia y accesibilidad)
+                        IconButton(onClick = { mostrarPanelPerfil = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = strings.configurarPerfilHint,
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
                         }
 
                         IconButton(onClick = onCerrarSesion) {
