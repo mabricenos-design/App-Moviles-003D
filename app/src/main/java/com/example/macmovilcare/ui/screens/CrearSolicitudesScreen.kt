@@ -3,7 +3,9 @@ package com.example.macmovilcare.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Devices
@@ -15,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -31,22 +34,46 @@ fun CrearSolicitudScreen(
     onEnviarSolicitud: () -> Unit,
     onVolver: () -> Unit
 ) {
+    val colors = LocalAppColors.current
+    val config = LocalAppConfig.current
+    val strings = LocalAppStrings.current
+    val pesoNormal = if (config.textoNegrita) FontWeight.Bold else FontWeight.Normal
+    val esAltoContrasteOscuro = config.altoContraste && !colors.esModoClaro
+    val textoSobreGradiente = if (esAltoContrasteOscuro && colors.azulVariante.luminance() > 0.5f) {
+        Color.Black
+    } else {
+        Color.White
+    }
+    val fondoBotonPrincipal = if (esAltoContrasteOscuro) {
+        Modifier.background(colors.azulVariante)
+    } else {
+        Modifier.background(
+            brush = Brush.horizontalGradient(
+                colors = listOf(colors.azulVariante, colors.topBarFin)
+            )
+        )
+    }
+
     Scaffold(
         containerColor = GrisFondo,
         topBar = {
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF122326)),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.topBarInicio),
                 title = {
                     Text(
-                        "Nueva Solicitud",
+                        strings.solicitudTitulo,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = colors.topBarTexto
                     )
                 },
                 navigationIcon = {
                     IconButton(onClick = onVolver) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver", tint = Color.White)
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = strings.volver,
+                            tint = colors.topBarTexto
+                        )
                     }
                 }
             )
@@ -56,25 +83,27 @@ fun CrearSolicitudScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, GrisBorde),
+                border = BorderStroke(if (config.altoContraste) 1.5.dp else 1.dp, GrisBorde),
                 colors = CardDefaults.cardColors(containerColor = GrisSuperficie)
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Text(
-                        text = "Datos del Equipo",
+                        text = strings.solicitudDatosEquipo,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = TextoOscuro
                     )
                     Text(
-                        text = "Detalla el equipo y la falla que presenta para asignarlo a un técnico.",
+                        text = strings.solicitudSubtituloEquipo,
                         fontSize = 12.sp,
+                        fontWeight = pesoNormal,
                         color = TextoSecundario
                     )
 
@@ -83,10 +112,15 @@ fun CrearSolicitudScreen(
                     CampoTextoCustom(
                         valor = state.equipoId,
                         onValueChange = onEquipoIdChange,
-                        label = "ID o N° de Serie del Equipo",
+                        label = strings.solicitudEquipoIdLabel,
                         error = state.errores.equipoId,
                         leadingIcon = {
-                            Icon(Icons.Rounded.Devices, contentDescription = null, tint = AzulVariante, modifier = Modifier.size(20.dp))
+                            Icon(
+                                Icons.Rounded.Devices,
+                                contentDescription = null,
+                                tint = AzulVariante,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     )
 
@@ -95,7 +129,7 @@ fun CrearSolicitudScreen(
                     CampoTextoCustom(
                         valor = state.descripcionProblema,
                         onValueChange = onDescripcionChange,
-                        label = "Descripción del problema o falla",
+                        label = strings.solicitudDescripcionLabel,
                         error = state.errores.descripcionProblema,
                         singleLine = false,
                         minLines = 4
@@ -111,24 +145,30 @@ fun CrearSolicitudScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(46.dp)
+                            .defaultMinSize(minHeight = 46.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                brush = Brush.horizontalGradient(
-                                    colors = listOf(Color(0xFF2FA39E), Color(0xFF176664))
-                                )
-                            )
+                            .then(fondoBotonPrincipal)
                     ) {
                         if (state.cargando) {
                             CircularProgressIndicator(
-                                color = Color.White,
+                                color = textoSobreGradiente,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(20.dp)
                             )
                         } else {
-                            Icon(Icons.Rounded.Send, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
+                            Icon(
+                                Icons.Rounded.Send,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = textoSobreGradiente
+                            )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Enviar Solicitud a Taller", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                            Text(
+                                strings.solicitudBtnEnviar,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = textoSobreGradiente
+                            )
                         }
                     }
                 }
@@ -139,13 +179,17 @@ fun CrearSolicitudScreen(
                 Card(
                     shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(containerColor = AzulContenedor),
-                    border = BorderStroke(1.dp, AzulVariante.copy(alpha = 0.5f)),
+                    border = BorderStroke(
+                        width = if (config.altoContraste) 1.5.dp else 1.dp,
+                        color = AzulVariante.copy(alpha = if (config.altoContraste) 1f else 0.6f)
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = mensaje,
                         modifier = Modifier.padding(12.dp),
-                        color = Color(0xFF7CE8E2),
+                        color = TextoOscuro,
+                        fontWeight = FontWeight.Medium,
                         fontSize = 13.sp
                     )
                 }

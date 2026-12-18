@@ -46,6 +46,7 @@ fun HomeScreen(
     resultadoEscaneoQr: String? = null,
     configActual: ConfiguracionApp = ConfiguracionApp(),
     onCambiarRol: (RolUsuario) -> Unit = {},
+    onEditarPerfilClick: () -> Unit = {},
     onCambiarIdioma: (IdiomaApp) -> Unit = {},
     onCambiarTema: (TemaApariencia) -> Unit = {},
     onCambiarEscalaTexto: (EscalaTexto) -> Unit = {},
@@ -74,6 +75,10 @@ fun HomeScreen(
 
     if (mostrarPanelPerfil) {
         PanelConfiguracionDialog(
+            onEditarPerfilClick = {
+                mostrarPanelPerfil = false
+                onEditarPerfilClick()
+            },
             nombreUsuario = nombreUsuario,
             rolUsuario = rolUsuario,
             config = configActual,
@@ -175,13 +180,15 @@ fun HomeScreen(
     }
 
     val ordenesFiltradas = when (rolUsuario) {
+        RolUsuario.RECEPCIONISTA -> ordenes
         RolUsuario.CLIENTE -> ordenes
         RolUsuario.TECNICO -> ordenes.filter {
             it.estado == EstadoOrden.INGRESADO ||
                     it.estado == EstadoOrden.EN_DIAGNOSTICO ||
                     it.estado == EstadoOrden.EN_REPARACION ||
                     it.estado == EstadoOrden.COTIZADO_PENDIENTE ||
-                    it.estado == EstadoOrden.APROBADO
+                    it.estado == EstadoOrden.APROBADO ||
+                    it.estado == EstadoOrden.LISTO_PARA_ENTREGA
         }
         RolUsuario.ADMINISTRADOR -> {
             if (filtroEstadoAdmin == null) ordenes else ordenes.filter { it.estado == filtroEstadoAdmin }
@@ -195,6 +202,7 @@ fun HomeScreen(
         RolUsuario.CLIENTE -> strings.tituloCliente to strings.subtituloCliente
         RolUsuario.TECNICO -> strings.tituloTecnico to strings.subtituloTecnico
         RolUsuario.ADMINISTRADOR -> strings.tituloAdmin to strings.subtituloAdmin
+        RolUsuario.RECEPCIONISTA -> strings.tituloRecepcionista to strings.subtituloRecepcionista
     }
 
     Scaffold(
@@ -239,7 +247,7 @@ fun HomeScreen(
                             color = colors.chipPerfilFondo,
                             border = BorderStroke(
                                 width = if (configActual.altoContraste) 1.5.dp else 1.dp,
-                                color = Color(0xFF7CE8E2).copy(alpha = 0.7f)
+                                color = colors.topBarTexto.copy(alpha = 0.7f)
                             ),
                             modifier = Modifier
                                 .padding(end = 2.dp)
@@ -253,7 +261,7 @@ fun HomeScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Person,
                                     contentDescription = strings.configurarPerfilHint,
-                                    tint = Color(0xFF7CE8E2),
+                                    tint = colors.topBarTexto,
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
@@ -261,7 +269,7 @@ fun HomeScreen(
                                     text = nombreUsuario,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF7CE8E2),
+                                    color = colors.topBarTexto,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.widthIn(max = 95.dp)
@@ -274,7 +282,7 @@ fun HomeScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Settings,
                                 contentDescription = strings.configurarPerfilHint,
-                                tint = Color.White,
+                                tint = colors.topBarTexto,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -283,7 +291,7 @@ fun HomeScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ExitToApp,
                                 contentDescription = strings.cerrarSesion,
-                                tint = Color(0xFF7CE8E2),
+                                tint = colors.topBarTexto,
                                 modifier = Modifier.size(21.dp)
                             )
                         }
@@ -315,7 +323,32 @@ fun HomeScreen(
                         text = { Text(strings.fabEscanearQr, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                     )
                 }
-                else -> {}
+                RolUsuario.RECEPCIONISTA -> {
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ExtendedFloatingActionButton(
+                            onClick = onNuevaSolicitudClick,
+                            shape = RoundedCornerShape(14.dp),
+                            containerColor = AzulContenedor,
+                            contentColor = colors.acentoBrillante,
+                            modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+                            icon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            text = { Text(strings.fabNuevaSolicitud, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                        )
+                        ExtendedFloatingActionButton(
+                            onClick = { mostrarEscanerQr = true },
+                            shape = RoundedCornerShape(14.dp),
+                            containerColor = AzulVariante,
+                            contentColor = Color.White,
+                            modifier = Modifier.defaultMinSize(minHeight = 46.dp),
+                            icon = { Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, modifier = Modifier.size(19.dp)) },
+                            text = { Text(strings.fabEscanearQr, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                        )
+                    }
+                }
+                RolUsuario.ADMINISTRADOR -> {}
             }
         }
     ) { innerPadding ->
@@ -326,9 +359,20 @@ fun HomeScreen(
         ) {
             if (rolUsuario == RolUsuario.ADMINISTRADOR) {
                 val total = ordenes.size
-                val pendientes = ordenes.count { it.estado == EstadoOrden.INGRESADO || it.estado == EstadoOrden.COTIZADO_PENDIENTE }
-                val enTaller = ordenes.count { it.estado == EstadoOrden.APROBADO || it.estado == EstadoOrden.EN_REPARACION }
-                val finalizados = ordenes.count { it.estado == EstadoOrden.LISTO_PARA_ENTREGA || it.estado == EstadoOrden.ENTREGADO }
+                val pendientes = ordenes.count {
+                    it.estado == EstadoOrden.INGRESADO ||
+                            it.estado == EstadoOrden.EN_DIAGNOSTICO ||
+                            it.estado == EstadoOrden.COTIZADO_PENDIENTE
+                }
+                val enTaller = ordenes.count {
+                    it.estado == EstadoOrden.APROBADO ||
+                            it.estado == EstadoOrden.EN_REPARACION
+                }
+                val finalizados = ordenes.count {
+                    it.estado == EstadoOrden.LISTO_PARA_ENTREGA ||
+                            it.estado == EstadoOrden.ENTREGADO ||
+                            it.estado == EstadoOrden.RECHAZADO
+                }
 
                 Row(
                     modifier = Modifier
@@ -492,7 +536,10 @@ fun HomeScreen(
                 }
             } else {
                 LazyColumn(
-                    contentPadding = PaddingValues(bottom = 86.dp, top = 6.dp),
+                    contentPadding = PaddingValues(
+                        bottom = if (rolUsuario == RolUsuario.RECEPCIONISTA) 136.dp else 86.dp,
+                        top = 6.dp
+                    ),
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 16.dp)
@@ -542,7 +589,7 @@ fun HomeScreen(
                             }
                         }
 
-                        items(pendientesCliente) { orden ->
+                        items(pendientesCliente, key = { it.id }) { orden ->
                             TarjetaOrden(
                                 orden = orden,
                                 nombreEquipo = "${strings.equipoLabel} #${orden.equipoId} · ${strings.requiereAprobacion}",
@@ -561,7 +608,7 @@ fun HomeScreen(
                             Spacer(modifier = Modifier.height(4.dp))
                         }
 
-                        items(otrasOrdenesCliente) { orden ->
+                        items(otrasOrdenesCliente, key = { it.id }) { orden ->
                             TarjetaOrden(
                                 orden = orden,
                                 nombreEquipo = "${strings.equipoLabel} #${orden.equipoId}",
@@ -569,7 +616,7 @@ fun HomeScreen(
                             )
                         }
                     } else {
-                        items(ordenesFiltradas) { orden ->
+                        items(ordenesFiltradas, key = { it.id }) { orden ->
                             TarjetaOrden(
                                 orden = orden,
                                 nombreEquipo = if (orden.estado == EstadoOrden.INGRESADO && rolUsuario == RolUsuario.TECNICO) {
@@ -687,9 +734,10 @@ private fun KpiCard(
             Text(
                 text = titulo,
                 fontSize = 11.sp,
+                lineHeight = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = TextoSecundario,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }

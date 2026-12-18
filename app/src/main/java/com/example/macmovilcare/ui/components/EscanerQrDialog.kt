@@ -27,13 +27,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.example.macmovilcare.ui.theme.AzulVariante
-import com.example.macmovilcare.ui.theme.GrisSuperficie
-import com.example.macmovilcare.ui.theme.TextoOscuro
-import com.example.macmovilcare.ui.theme.TextoSecundario
+import com.example.macmovilcare.ui.theme.LocalAppColors
+import com.example.macmovilcare.ui.theme.LocalAppStrings
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 @OptIn(ExperimentalGetImage::class)
 @Composable
@@ -43,10 +43,47 @@ fun EscanerQrDialog(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val colors = LocalAppColors.current
+    val strings = LocalAppStrings.current
+    val esIngles = strings.cancelar.equals("Cancel", ignoreCase = true)
 
+    val callbackActual by rememberUpdatedState(onQrDetectado)
     val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
-    DisposableEffect(Unit) {
+    val scanner = remember { BarcodeScanning.getClient() }
+    val yaEscaneado = remember { AtomicBoolean(false) }
+    val cerrado = remember { AtomicBoolean(false) }
+    val cameraProviderRef = remember { AtomicReference<ProcessCameraProvider?>(null) }
+    val previewRef = remember { AtomicReference<Preview?>(null) }
+    val imageAnalysisRef = remember { AtomicReference<ImageAnalysis?>(null) }
+
+    DisposableEffect(lifecycleOwner) {
         onDispose {
+            cerrado.set(true)
+            val analysis = imageAnalysisRef.getAndSet(null)
+            val preview = previewRef.getAndSet(null)
+            val provider = cameraProviderRef.getAndSet(null)
+
+            try {
+                analysis?.clearAnalyzer()
+            } catch (_: Exception) {
+            }
+
+            try {
+                if (provider != null) {
+                    if (preview != null && analysis != null) {
+                        provider.unbind(preview, analysis)
+                    } else {
+                        provider.unbindAll()
+                    }
+                }
+            } catch (_: Exception) {
+            }
+
+            try {
+                scanner.close()
+            } catch (_: Exception) {
+            }
+
             cameraExecutor.shutdown()
         }
     }
@@ -57,7 +94,6 @@ fun EscanerQrDialog(
                     PackageManager.PERMISSION_GRANTED
         )
     }
-    var yaEscaneado by remember { mutableStateOf(false) }
 
     val launcherPermiso = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -73,29 +109,33 @@ fun EscanerQrDialog(
 
     AlertDialog(
         onDismissRequest = onCerrar,
-        containerColor = GrisSuperficie,
+        containerColor = colors.superficie,
         shape = RoundedCornerShape(20.dp),
         title = {
             Text(
-                text = "Escanear QR de Retiro",
+                text = if (esIngles) "Scan Pickup QR" else "Escanear QR de Retiro",
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
-                color = TextoOscuro
+                color = colors.textoOscuro
             )
         },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = "Apunta la cámara al código QR generado en el teléfono del cliente.",
+                    text = if (esIngles) {
+                        "Point the camera at the QR code generated on the customer's phone."
+                    } else {
+                        "Apunta la cámara al código QR generado en el teléfono del cliente."
+                    },
                     fontSize = 12.sp,
-                    color = TextoSecundario
+                    color = colors.textoSecundario
                 )
                 Spacer(modifier = Modifier.height(12.dp))
 
                 if (tienePermisoCamara) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(2.dp, AzulVariante),
+                        border = BorderStroke(2.dp, colors.azulVariante),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(260.dp)
@@ -105,10 +145,19 @@ fun EscanerQrDialog(
                             factory = { ctx ->
                                 val previewView = PreviewView(ctx)
                                 val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
-                                val scanner = BarcodeScanning.getClient()
 
                                 cameraProviderFuture.addListener({
-                                    val cameraProvider = cameraProviderFuture.get()
+                                    if (cerrado.get()) return@addListener
+
+                                    val cameraProvider = try {
+                                        cameraProviderFuture.get()
+                                    } catch (e: Exception) {
+                                        e.printStackTrace()
+                                        return@addListener
+                                    }
+
+                                    if (cerrado.get()) return@addListener
+
                                     val preview = Preview.Builder().build().also {
                                         it.surfaceProvider = previewView.surfaceProvider
                                     }
@@ -118,24 +167,34 @@ fun EscanerQrDialog(
                                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                                         .build()
 
+                                    cameraProviderRef.set(cameraProvider)
+                                    previewRef.set(preview)
+                                    imageAnalysisRef.set(analysis)
+
                                     analysis.setAnalyzer(cameraExecutor) { imageProxy ->
                                         val mediaImage = imageProxy.image
-                                        if (mediaImage != null && !yaEscaneado) {
+                                        if (mediaImage != null && !cerrado.get() && !yaEscaneado.get()) {
                                             val inputImage = InputImage.fromMediaImage(
                                                 mediaImage,
                                                 imageProxy.imageInfo.rotationDegrees
                                             )
-                                            scanner.process(inputImage)
-                                                .addOnSuccessListener { barcodes ->
-                                                    val valor = barcodes.firstOrNull()?.rawValue
-                                                    if (!valor.isNullOrBlank() && !yaEscaneado) {
-                                                        yaEscaneado = true
-                                                        onQrDetectado(valor)
+                                            try {
+                                                scanner.process(inputImage)
+                                                    .addOnSuccessListener { barcodes ->
+                                                        val valor = barcodes.firstOrNull()?.rawValue
+                                                        if (!cerrado.get() &&
+                                                            !valor.isNullOrBlank() &&
+                                                            yaEscaneado.compareAndSet(false, true)
+                                                        ) {
+                                                            callbackActual(valor)
+                                                        }
                                                     }
-                                                }
-                                                .addOnCompleteListener {
-                                                    imageProxy.close()
-                                                }
+                                                    .addOnCompleteListener {
+                                                        imageProxy.close()
+                                                    }
+                                            } catch (_: Exception) {
+                                                imageProxy.close()
+                                            }
                                         } else {
                                             imageProxy.close()
                                         }
@@ -161,7 +220,11 @@ fun EscanerQrDialog(
                     }
                 } else {
                     Text(
-                        text = "Se requiere permiso de cámara para escanear el código QR.",
+                        text = if (esIngles) {
+                            "Camera permission is required to scan the QR code."
+                        } else {
+                            "Se requiere permiso de cámara para escanear el código QR."
+                        },
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.error
                     )
@@ -170,7 +233,7 @@ fun EscanerQrDialog(
         },
         confirmButton = {
             TextButton(onClick = onCerrar) {
-                Text("Cancelar", color = TextoSecundario)
+                Text(strings.cancelar, color = colors.textoSecundario)
             }
         }
     )

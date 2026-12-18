@@ -10,10 +10,13 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.macmovilcare.data.auth.GoogleAuthHelper
 import com.example.macmovilcare.data.auth.GoogleAuthResult
+import com.example.macmovilcare.ui.components.EditarPerfilDialog
 import com.example.macmovilcare.ui.screens.CrearSolicitudScreen
 import com.example.macmovilcare.ui.screens.DetalleOrdenScreen
 import com.example.macmovilcare.ui.screens.HomeScreen
 import com.example.macmovilcare.ui.screens.LoginScreen
+import com.example.macmovilcare.ui.screens.RecuperarClaveScreen
+import com.example.macmovilcare.ui.screens.RegistroScreen
 import com.example.macmovilcare.ui.theme.MCmovilCareTheme
 import com.example.macmovilcare.viewmodel.AuthViewModel
 import com.example.macmovilcare.viewmodel.ConfiguracionViewModel
@@ -33,10 +36,18 @@ fun AppNavigation(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    LaunchedEffect(Unit) {
+        authViewModel.inicializarPreferencias(context)
+    }
+
     val configActual by configViewModel.config.collectAsState()
 
     val loginState by authViewModel.uiState.collectAsState()
+    val registroState by authViewModel.registroState.collectAsState()
+    val recuperacionState by authViewModel.recuperacionState.collectAsState()
+    val perfilState by authViewModel.perfilState.collectAsState()
     val rolActivo by authViewModel.rolActivo.collectAsState()
+    val usuarioActual by authViewModel.usuarioActual.collectAsState()
     val esSesionGoogle by authViewModel.esSesionGoogle.collectAsState()
 
     val ordenes by ordenesViewModel.ordenes.collectAsState()
@@ -48,6 +59,11 @@ fun AppNavigation(
     val solicitudState by solicitudViewModel.uiState.collectAsState()
 
     var nombreUsuarioActual by remember { mutableStateOf("Usuario") }
+    var mostrarEditarPerfil by remember { mutableStateOf(false) }
+
+    LaunchedEffect(usuarioActual?.nombre) {
+        usuarioActual?.nombre?.let { nombreUsuarioActual = it }
+    }
 
     MCmovilCareTheme(config = configActual) {
         NavHost(
@@ -91,7 +107,50 @@ fun AppNavigation(
                                 }
                             }
                         }
+                    },
+                    onIrARegistro = {
+                        authViewModel.limpiarRegistro()
+                        navController.navigate("registro")
+                    },
+                    onIrARecuperarClave = {
+                        authViewModel.limpiarRecuperacion()
+                        navController.navigate("recuperar_clave")
                     }
+                )
+            }
+
+            composable("registro") {
+                RegistroScreen(
+                    state = registroState,
+                    onNombreChange = { authViewModel.onRegistroNombreChange(it) },
+                    onCorreoChange = { authViewModel.onRegistroCorreoChange(it) },
+                    onTelefonoChange = { authViewModel.onRegistroTelefonoChange(it) },
+                    onEmpresaChange = { authViewModel.onRegistroEmpresaChange(it) },
+                    onRolChange = { authViewModel.onRegistroRolChange(it) },
+                    onClaveChange = { authViewModel.onRegistroClaveChange(it) },
+                    onConfirmarClaveChange = { authViewModel.onRegistroConfirmarClaveChange(it) },
+                    onRegistrar = {
+                        authViewModel.registrarUsuario { _, nombreCreado ->
+                            nombreUsuarioActual = nombreCreado
+                            navController.navigate("home") {
+                                popUpTo("login") { inclusive = true }
+                            }
+                        }
+                    },
+                    onVolver = { navController.popBackStack() }
+                )
+            }
+
+            composable("recuperar_clave") {
+                RecuperarClaveScreen(
+                    state = recuperacionState,
+                    onCorreoChange = { authViewModel.onRecuperacionCorreoChange(it) },
+                    onCodigoChange = { authViewModel.onRecuperacionCodigoChange(it) },
+                    onNuevaClaveChange = { authViewModel.onRecuperacionNuevaClaveChange(it) },
+                    onConfirmarClaveChange = { authViewModel.onRecuperacionConfirmarClaveChange(it) },
+                    onSolicitarCodigo = { authViewModel.solicitarCodigoRecuperacion() },
+                    onConfirmarCambio = { authViewModel.confirmarRecuperacionClave() },
+                    onVolverALogin = { navController.popBackStack() }
                 )
             }
 
@@ -105,6 +164,10 @@ fun AppNavigation(
                     resultadoEscaneoQr = resultadoEscaneoQr,
                     configActual = configActual,
                     onCambiarRol = { nuevoRol -> authViewModel.cambiarRolActivo(nuevoRol) },
+                    onEditarPerfilClick = {
+                        authViewModel.prepararEdicionPerfil()
+                        mostrarEditarPerfil = true
+                    },
                     onCambiarIdioma = { configViewModel.cambiarIdioma(it) },
                     onCambiarTema = { configViewModel.cambiarTema(it) },
                     onCambiarEscalaTexto = { configViewModel.cambiarEscalaTexto(it) },
@@ -134,6 +197,7 @@ fun AppNavigation(
                     },
                     onCerrarSesion = {
                         val eraGoogle = esSesionGoogle
+                        mostrarEditarPerfil = false
                         authViewModel.cerrarSesion()
                         if (eraGoogle) {
                             scope.launch {
@@ -202,6 +266,29 @@ fun AppNavigation(
                     }
                 )
             }
+        }
+
+        if (mostrarEditarPerfil) {
+            EditarPerfilDialog(
+                state = perfilState,
+                config = configActual,
+                onNombreChange = { authViewModel.onPerfilNombreChange(it) },
+                onCorreoChange = { authViewModel.onPerfilCorreoChange(it) },
+                onTelefonoChange = { authViewModel.onPerfilTelefonoChange(it) },
+                onEmpresaChange = { authViewModel.onPerfilEmpresaChange(it) },
+                onClaveActualChange = { authViewModel.onPerfilClaveActualChange(it) },
+                onNuevaClaveChange = { authViewModel.onPerfilNuevaClaveChange(it) },
+                onConfirmarClaveChange = { authViewModel.onPerfilConfirmarClaveChange(it) },
+                onGuardar = {
+                    authViewModel.guardarCambiosPerfil { nuevoNombre ->
+                        nombreUsuarioActual = nuevoNombre
+                    }
+                },
+                onCerrar = {
+                    authViewModel.limpiarEstadoPerfil()
+                    mostrarEditarPerfil = false
+                }
+            )
         }
     }
 }

@@ -4,18 +4,18 @@ import com.example.macmovilcare.data.local.dao.OrdenesDao
 import com.example.macmovilcare.data.local.entity.OrdenEntity
 import com.example.macmovilcare.data.remote.ApiService
 import com.example.macmovilcare.data.remote.dto.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import retrofit2.Response
+import java.io.IOException
 
 class MCmovilRepository(
     private val ordenDao: OrdenesDao,
     private val apiService: ApiService
 ) {
 
-    // Obtiene las órdenes desde la BD local (fuente única de verdad)
     val todasLasOrdenes: Flow<List<OrdenEntity>> = ordenDao.obtenerTodasLasOrdenes()
 
-    // Sincroniza datos remotos de Retrofit a Room local
     suspend fun sincronizarOrdenes() {
         try {
             val ordenesRemotas = apiService.obtenerOrdenes()
@@ -27,11 +27,13 @@ class MCmovilRepository(
                     fechaIngreso = dto.fechaIngreso,
                     estado = dto.estado.uppercase(),
                     diagnostico = dto.diagnostico,
-                    montoCotizacion = dto.montoTotal,
-                    detalleCotizacion = dto.detalleServicios
+                    montoCotizacion = dto.montoTotal?.takeIf { it > 0.0 },
+                    detalleCotizacion = dto.detalleServicios?.takeIf { it.isNotBlank() }
                 )
             }
             ordenDao.insertarOrdenes(entidades)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -42,41 +44,51 @@ class MCmovilRepository(
     }
 
     suspend fun actualizarEstadoOrden(ordenId: String, nuevoEstado: String) {
-        ordenDao.actualizarEstado(ordenId, nuevoEstado)
+        ordenDao.actualizarEstado(ordenId, nuevoEstado.uppercase())
     }
 
-    suspend fun eliminarOrden(token: String, ordenId: String) {
+    suspend fun eliminarOrden(token: String, ordenId: String): Boolean {
+        var eliminarLocal = false
+        var exitoRemoto = false
         try {
-            apiService.eliminarOrden("Bearer $token", ordenId)
+            val response = apiService.eliminarOrden("Bearer $token", ordenId)
+            exitoRemoto = response.isSuccessful
+            eliminarLocal = response.isSuccessful || response.code() == 404
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            // Sin conexión: permite borrado local en modo offline
+            eliminarLocal = true
         } catch (e: Exception) {
             e.printStackTrace()
-        } finally {
+            eliminarLocal = false
+        }
+        if (eliminarLocal) {
             ordenDao.eliminarOrden(ordenId)
         }
+        return exitoRemoto
     }
 
-    // --- FUNCIONES PARA CONSUMIR LA API REST ---
-
     suspend fun login(correo: String, clave: String): Response<LoginResponse> {
-        val request = LoginRequest(correo = correo, clave = clave)
-        return apiService.login(request)
+        return apiService.login(LoginRequest(correo = correo, clave = clave))
     }
 
     suspend fun enviarNuevaSolicitud(
         token: String,
         equipoId: String,
-        descripcionProblema: String
+        descripcionProblema: String,
+        clienteId: String = "CLI-01"
     ): Boolean {
         return try {
             val fechaActual = java.text.SimpleDateFormat("dd-MM-yyyy", java.util.Locale.getDefault())
                 .format(java.util.Date())
 
             val request = NuevaSolicitudRequest(
-                equipoId = equipoId,
-                clienteId = "CLI-01",
+                equipoId = equipoId.trim(),
+                clienteId = clienteId,
                 fechaIngreso = fechaActual,
                 estado = "INGRESADO",
-                diagnostico = descripcionProblema
+                diagnostico = descripcionProblema.trim()
             )
             val response = apiService.crearSolicitud("Bearer $token", request)
 
@@ -90,14 +102,16 @@ class MCmovilRepository(
                         fechaIngreso = dto.fechaIngreso,
                         estado = dto.estado.uppercase(),
                         diagnostico = dto.diagnostico,
-                        montoCotizacion = dto.montoTotal,
-                        detalleCotizacion = dto.detalleServicios
+                        montoCotizacion = dto.montoTotal?.takeIf { it > 0.0 },
+                        detalleCotizacion = dto.detalleServicios?.takeIf { it.isNotBlank() }
                     )
                 )
                 true
             } else {
                 false
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             e.printStackTrace()
             false
@@ -110,15 +124,21 @@ class MCmovilRepository(
         nuevoEstado: String
     ): Boolean {
         return try {
-            val request = ActualizarEstadoRequest(nuevoEstado = nuevoEstado)
+            val request = ActualizarEstadoRequest(nuevoEstado = nuevoEstado.uppercase())
             val response = apiService.actualizarEstadoOrden("Bearer $token", ordenId, request)
 
             if (response.isSuccessful) {
-                ordenDao.actualizarEstado(ordenId, nuevoEstado)
+                val estadoConfirmado = response.body()?.estado
+                    ?.uppercase()
+                    ?.takeIf { it.isNotBlank() }
+                    ?: nuevoEstado.uppercase()
+                ordenDao.actualizarEstado(ordenId, estadoConfirmado)
                 true
             } else {
                 false
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             e.printStackTrace()
             false
@@ -134,9 +154,9 @@ class MCmovilRepository(
     ): Boolean {
         return try {
             val request = NuevaCotizacionRequest(
-                diagnostico = diagnostico,
+                diagnostico = diagnostico.trim(),
                 montoTotal = montoTotal,
-                detallesServicios = detallesServicios
+                detallesServicios = detallesServicios.trim()
             )
             val response = apiService.generarCotizacion("Bearer $token", ordenId, request)
 
@@ -148,16 +168,18 @@ class MCmovilRepository(
                         equipoId = dto.equipoId,
                         clienteId = dto.clienteId,
                         fechaIngreso = dto.fechaIngreso,
-                        estado = dto.estado,
+                        estado = dto.estado.uppercase(),
                         diagnostico = dto.diagnostico,
-                        montoCotizacion = dto.montoTotal ?: montoTotal,
-                        detalleCotizacion = dto.detalleServicios ?: detallesServicios
+                        montoCotizacion = dto.montoTotal?.takeIf { it > 0.0 } ?: montoTotal,
+                        detalleCotizacion = dto.detalleServicios?.takeIf { it.isNotBlank() } ?: detallesServicios.trim()
                     )
                 )
                 true
             } else {
                 false
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             e.printStackTrace()
             false

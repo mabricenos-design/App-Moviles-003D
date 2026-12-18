@@ -121,7 +121,7 @@ class MCmovilRepositoryTest {
         val exito = repository.responderCotizacionRemota("token-test", "101", "APROBADO")
 
         assertTrue(exito)
-        coVerify(exactly = 1) { ordenDao.actualizarEstado("101", "APROBADO") }
+        coVerify(exactly = 1) { ordenDao.actualizarEstado("101", "EN_REPARACION") }
     }
 
     @Test

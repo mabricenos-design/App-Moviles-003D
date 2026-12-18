@@ -1,9 +1,36 @@
 package com.example.macmovilcare.data.remote.dto
 
-// Lo que envías a la API desde la app
 data class LoginRequest(
     val correo: String,
     val clave: String
+)
+
+data class RegistroRequest(
+    val nombre: String,
+    val correo: String,
+    val clave: String,
+    val rol: String = "CLIENTE",
+    val telefono: String? = null,
+    val empresa: String? = null
+)
+
+data class SolicitarCodigoRequest(
+    val correo: String
+)
+
+data class RecuperarClaveRequest(
+    val correo: String,
+    val codigo: String,
+    val nuevaClave: String
+)
+
+data class ActualizarPerfilRequest(
+    val nombre: String,
+    val correo: String,
+    val telefono: String? = null,
+    val empresa: String? = null,
+    val claveActual: String? = null,
+    val nuevaClave: String? = null
 )
 
 data class NuevaSolicitudRequest(
@@ -24,8 +51,12 @@ data class ActualizarEstadoRequest(
     val nuevoEstado: String
 )
 
-// Lo que la API te responde (además de tus DTOs actuales)
 data class LoginResponse(
     val token: String,
     val usuario: UsuarioDto
+)
+
+data class MensajeResponse(
+    val mensaje: String,
+    val codigoSimulado: String? = null
 )

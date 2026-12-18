@@ -12,17 +12,30 @@ import retrofit2.http.Path
 
 interface ApiService {
 
-    // --- TUS FUNCIONES ACTUALES ---
     @GET("ordenes")
     suspend fun obtenerOrdenes(): List<OrdenDto>
 
     @GET("usuarios/{id}")
     suspend fun obtenerUsuario(@Path("id") id: String): UsuarioDto
 
-
-    // --- TUS NUEVAS FUNCIONES ---
     @POST("auth/login")
     suspend fun login(@Body request: LoginRequest): Response<LoginResponse>
+
+    @POST("auth/registro")
+    suspend fun registro(@Body request: RegistroRequest): Response<LoginResponse>
+
+    @POST("auth/recuperar-clave/codigo")
+    suspend fun solicitarCodigoRecuperacion(@Body request: SolicitarCodigoRequest): Response<MensajeResponse>
+
+    @POST("auth/recuperar-clave")
+    suspend fun recuperarClave(@Body request: RecuperarClaveRequest): Response<MensajeResponse>
+
+    @PUT("usuarios/{id}")
+    suspend fun actualizarPerfil(
+        @Header("Authorization") token: String,
+        @Path("id") idUsuario: String,
+        @Body request: ActualizarPerfilRequest
+    ): Response<UsuarioDto>
 
     @POST("ordenes")
     suspend fun crearSolicitud(

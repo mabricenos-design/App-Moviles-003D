@@ -8,12 +8,14 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.macmovilcare.ui.theme.AzulVariante
 import com.example.macmovilcare.ui.theme.GrisBorde
+import com.example.macmovilcare.ui.theme.LocalAppColors
+import com.example.macmovilcare.ui.theme.LocalAppConfig
 import com.example.macmovilcare.ui.theme.TextoOscuro
 import com.example.macmovilcare.ui.theme.TextoSecundario
 
@@ -28,11 +30,18 @@ fun CampoTextoCustom(
     minLines: Int = 1,
     leadingIcon: (@Composable () -> Unit)? = null
 ) {
+    val colors = LocalAppColors.current
+    val config = LocalAppConfig.current
+
     OutlinedTextField(
         value = valor,
         onValueChange = onValueChange,
         label = { Text(label, fontSize = 13.sp) },
-        textStyle = TextStyle(fontSize = 14.sp, color = TextoOscuro),
+        textStyle = TextStyle(
+            fontSize = 14.sp,
+            color = TextoOscuro,
+            fontWeight = if (config.textoNegrita) FontWeight.Bold else FontWeight.Normal
+        ),
         leadingIcon = leadingIcon,
         isError = error != null,
         shape = RoundedCornerShape(12.dp),
@@ -41,8 +50,9 @@ fun CampoTextoCustom(
             unfocusedBorderColor = GrisBorde,
             focusedLabelColor = AzulVariante,
             unfocusedLabelColor = TextoSecundario,
-            focusedContainerColor = Color(0xFF151F22),
-            unfocusedContainerColor = Color(0xFF151F22),
+            focusedContainerColor = colors.inputFondo,
+            unfocusedContainerColor = colors.inputFondo,
+            errorContainerColor = colors.inputFondo,
             cursorColor = AzulVariante
         ),
         supportingText = if (error != null) {

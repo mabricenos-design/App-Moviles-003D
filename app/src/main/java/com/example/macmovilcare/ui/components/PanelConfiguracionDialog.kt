@@ -41,6 +41,7 @@ fun PanelConfiguracionDialog(
     rolUsuario: RolUsuario,
     config: ConfiguracionApp,
     onCambiarRol: (RolUsuario) -> Unit = {},
+    onEditarPerfilClick: () -> Unit = {},
     onCambiarIdioma: (IdiomaApp) -> Unit,
     onCambiarTema: (TemaApariencia) -> Unit,
     onCambiarEscalaTexto: (EscalaTexto) -> Unit,
@@ -137,6 +138,14 @@ fun PanelConfiguracionDialog(
                         }
                     }
 
+                    IconButton(onClick = onEditarPerfilClick) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = strings.editarPerfil,
+                            tint = colors.azulVariante
+                        )
+                    }
+
                     IconButton(onClick = onCerrar) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
@@ -183,6 +192,12 @@ fun PanelConfiguracionDialog(
                                 titulo = strings.rolTecnico,
                                 descripcion = strings.rolTecnicoDesc,
                                 icono = Icons.Rounded.Build
+                            ),
+                            OpcionRolUi(
+                                rol = RolUsuario.RECEPCIONISTA,
+                                titulo = strings.nombreRol(RolUsuario.RECEPCIONISTA),
+                                descripcion = strings.subtituloRecepcionista,
+                                icono = Icons.Rounded.Badge
                             ),
                             OpcionRolUi(
                                 rol = RolUsuario.ADMINISTRADOR,
